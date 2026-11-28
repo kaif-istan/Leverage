@@ -7,6 +7,17 @@ import { EmbeddingService } from './embedding.service'
 import { SkillExtractorService } from '../../skills/skill-extractor.service'
 import { htmlToText } from '../../skills/html-to-text'
 
+/**
+ * Roles worth ingesting for an engineer's job search. Everything else (sales,
+ * ops, G&A…) is skipped to save embedding time; set INGEST_ROLES=all to keep all.
+ */
+const ENGINEERING_TITLE_RE =
+  /\b(engineer(?:ing)?|developer|swe|sde|sre|devops|architect|programmer|scientist|research(?:er)?|machine learning|ml|ai|full[\s-]?stack|backend|back-end|frontend|front-end|software|platform|infrastructure|mobile|ios|android|qa|sdet|test automation|tech(?:nical)? lead|cto)\b/i
+
+export function isEngineeringRole(title: string): boolean {
+  return ENGINEERING_TITLE_RE.test(title)
+}
+
 @Injectable()
 export class IngestionService {
   private readonly logger = new Logger(IngestionService.name)
@@ -32,6 +43,10 @@ export class IngestionService {
 
       if (existing) {
         // Job already exists, let's skip to avoid duplicates
+        return
+      }
+
+      if (process.env['INGEST_ROLES'] !== 'all' && !isEngineeringRole(crawled.title)) {
         return
       }
 

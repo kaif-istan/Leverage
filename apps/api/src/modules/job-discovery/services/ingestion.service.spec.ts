@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing'
-import { IngestionService } from './ingestion.service'
+import { IngestionService, isEngineeringRole } from './ingestion.service'
 import { EmbeddingService } from './embedding.service'
 import { SkillExtractorService } from '../../skills/skill-extractor.service'
 import { DRIZZLE_TOKEN } from '../../../database/database.module'
@@ -110,5 +110,49 @@ describe('IngestionService', () => {
         }),
       )
     })
+  })
+
+  describe('isEngineeringRole', () => {
+    it('keeps engineering titles and skips sales/ops/G&A', () => {
+      for (const t of [
+        'Senior Full-Stack Engineer',
+        'Backend Developer',
+        'SDE II',
+        'Staff SRE',
+        'ML Research Scientist',
+        'iOS Engineer',
+        'Tech Lead, Payments',
+      ]) {
+        expect(isEngineeringRole(t)).toBe(true)
+      }
+      for (const t of [
+        'Account Executive',
+        'Product Designer',
+        'Recruiter',
+        'Data Analyst, Trust & Safety',
+        'Office Manager',
+      ]) {
+        expect(isEngineeringRole(t)).toBe(false)
+      }
+    })
+  })
+
+  it('skips non-engineering roles at ingestion', async () => {
+    await service.ingestJob(
+      {
+        externalId: '2',
+        title: 'Account Executive',
+        url: 'u',
+        location: 'Remote',
+        descriptionHtml: '',
+        descriptionText: '',
+        postedAt: new Date(),
+        rawPayload: {},
+      } as any,
+      'company-id',
+      'source-id',
+    )
+    expect(mockDrizzle.insert).not.toHaveBeenCalled()
+    expect(mockEmbeddingService.getEmbedding).not.toHaveBeenCalled()
   })
 })

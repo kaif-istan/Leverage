@@ -1,8 +1,15 @@
 import { Injectable, Inject, Logger } from '@nestjs/common'
 import { Cron, CronExpression } from '@nestjs/schedule'
 import { DRIZZLE_TOKEN, type DrizzleDB } from '../../../database/database.module'
-import { companies, jobs, jobSources, scrapeLogs } from '../../../database/schema'
-import { eq, and } from 'drizzle-orm'
+import {
+  candidateProfiles,
+  companies,
+  jobs,
+  jobSources,
+  scrapeLogs,
+} from '../../../database/schema'
+import { eq, and, inArray, notInArray } from 'drizzle-orm'
+import { JobService } from '../../job/services/job.service'
 import { GreenhouseAdapter } from '../adapters/greenhouse.adapter'
 import { LeverAdapter } from '../adapters/lever.adapter'
 import { AshbyAdapter } from '../adapters/ashby.adapter'
@@ -18,7 +25,10 @@ export class ScraperOrchestrator {
     private readonly lever: LeverAdapter,
     private readonly ashby: AshbyAdapter,
     private readonly ingestion: IngestionService,
+    private readonly jobService: JobService,
   ) {}
+
+  private roundInProgress = false
 
   /**
    * Automatically crawls all monitored companies.
@@ -26,18 +36,58 @@ export class ScraperOrchestrator {
    */
   @Cron(CronExpression.EVERY_12_HOURS)
   async runAllScrapers() {
-    this.logger.log('Starting scheduled job scrape cycles across monitored companies...')
-
-    const monitored = await this.db.select().from(companies).where(eq(companies.isMonitored, true))
-
-    this.logger.log(`Found ${monitored.length} companies to scrape.`)
-
-    for (const company of monitored) {
-      if (!company.atsPlatform || company.atsPlatform === 'unknown') continue
-      await this.scrapeCompanyJobs(company.id)
+    if (this.roundInProgress) {
+      this.logger.warn('Scrape round already running — skipping this trigger.')
+      return { started: false, reason: 'already running' }
     }
+    this.roundInProgress = true
+    const started = Date.now()
+    try {
+      this.logger.log('Starting scheduled job scrape cycles across monitored companies...')
 
-    this.logger.log('Scraper ingestion round completed.')
+      const monitored = await this.db
+        .select()
+        .from(companies)
+        .where(eq(companies.isMonitored, true))
+
+      this.logger.log(`Found ${monitored.length} companies to scrape.`)
+
+      let done = 0
+      for (const company of monitored) {
+        if (!company.atsPlatform || company.atsPlatform === 'unknown') continue
+        await this.scrapeCompanyJobs(company.id)
+        done++
+        if (done % 10 === 0) this.logger.log(`Scraped ${done}/${monitored.length} companies...`)
+      }
+
+      this.logger.log(
+        `Scraper ingestion round completed in ${Math.round((Date.now() - started) / 1000)}s.`,
+      )
+      await this.rescoreAllProfiles()
+      return { started: true }
+    } finally {
+      this.roundInProgress = false
+    }
+  }
+
+  /** Kicks off a full round without waiting for it (for the HTTP endpoint). */
+  triggerFullRound(): { started: boolean } {
+    if (this.roundInProgress) return { started: false }
+    void this.runAllScrapers().catch((err) =>
+      this.logger.error(`Scrape round failed: ${err.message}`, err.stack),
+    )
+    return { started: true }
+  }
+
+  /** New jobs only get scores once re-ranked, so re-score every profile after a round. */
+  private async rescoreAllProfiles() {
+    const profiles = await this.db
+      .select({ userId: candidateProfiles.userId })
+      .from(candidateProfiles)
+    for (const { userId } of profiles) {
+      const { processedCount } = await this.jobService.recomputeAllGlobalRanks(userId)
+      this.logger.log(`Re-scored ${processedCount} jobs for user ${userId} after scrape`)
+    }
   }
 
   /**
@@ -117,11 +167,50 @@ export class ScraperOrchestrator {
         successCount++
       }
 
+      await this.syncActiveFlags(
+        company.id,
+        crawledJobs.map((j) => String(j.externalId)),
+      )
+
       await this.logScrapeSuccess(logId, crawledJobs.length, successCount)
     } catch (err: any) {
       this.logger.error(`Failed crawling company ${company.name}: ${err.message}`, err.stack)
       await this.logScrapeFailure(logId, err.message)
     }
+  }
+
+  /**
+   * Postings no longer on the company's board are closed → mark inactive (and
+   * reactivate any that came back). Skipped when the board returned nothing,
+   * because adapters return [] on network errors and that would close everything.
+   */
+  private async syncActiveFlags(companyId: string, seenExternalIds: string[]) {
+    if (seenExternalIds.length === 0) return
+
+    const closed = await this.db
+      .update(jobs)
+      .set({ isActive: false, updatedAt: new Date() })
+      .where(
+        and(
+          eq(jobs.companyId, companyId),
+          eq(jobs.isActive, true),
+          notInArray(jobs.externalId, seenExternalIds),
+        ),
+      )
+      .returning({ id: jobs.id })
+
+    await this.db
+      .update(jobs)
+      .set({ isActive: true, updatedAt: new Date() })
+      .where(
+        and(
+          eq(jobs.companyId, companyId),
+          eq(jobs.isActive, false),
+          inArray(jobs.externalId, seenExternalIds),
+        ),
+      )
+
+    if (closed.length) this.logger.log(`Marked ${closed.length} closed postings inactive`)
   }
 
   private async logScrapeStart(companyId: string, sourceId: string): Promise<string> {

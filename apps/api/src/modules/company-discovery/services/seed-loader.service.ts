@@ -1,7 +1,7 @@
 import { Injectable, Inject, OnApplicationBootstrap, Logger } from '@nestjs/common'
 import * as fs from 'fs/promises'
 import * as path from 'path'
-import { eq } from 'drizzle-orm'
+import { and, eq, notInArray, or, sql } from 'drizzle-orm'
 import { DRIZZLE_TOKEN, type DrizzleDB } from '../../../database/database.module'
 import { discoveredCompaniesQueue, companies } from '../../../database/schema'
 
@@ -28,8 +28,31 @@ export class SeedLoaderService implements OnApplicationBootstrap {
         const [existingCompany] = await this.db
           .select()
           .from(companies)
-          .where(eq(companies.atsSlug, item.slug))
+          // Older rows only have `slug` set (atsSlug null), so match on either
+          .where(or(eq(companies.atsSlug, item.slug), eq(companies.slug, item.slug)))
           .limit(1)
+
+        if (
+          existingCompany &&
+          (existingCompany.atsPlatform !== item.atsPlatform ||
+            !existingCompany.isMonitored ||
+            existingCompany.atsSlug !== item.slug)
+        ) {
+          // Seed file is the source of truth for manual seeds: fix wrong platforms
+          await this.db
+            .update(companies)
+            .set({
+              atsPlatform: item.atsPlatform as any,
+              atsSlug: item.slug,
+              isMonitored: true,
+              monitoringEnabledAt: new Date(),
+              probeStatus: 'confirmed',
+              atsVerifiedAt: new Date(),
+              updatedAt: new Date(),
+            })
+            .where(eq(companies.id, existingCompany.id))
+          this.logger.log(`Updated seed company: ${item.name} → ${item.atsPlatform}`)
+        }
 
         if (!existingCompany) {
           await this.db
@@ -67,6 +90,23 @@ export class SeedLoaderService implements OnApplicationBootstrap {
             lastProbeAt: new Date(),
           })
         }
+      }
+
+      // Manual seeds removed from the file (e.g. dead or wrong slugs) stop being scraped
+      const slugs = seeds.map((s) => s.slug)
+      const retired = await this.db
+        .update(companies)
+        .set({ isMonitored: false, updatedAt: new Date() })
+        .where(
+          and(
+            eq(companies.discoverySource, 'manual_seed'),
+            eq(companies.isMonitored, true),
+            notInArray(sql`coalesce(${companies.atsSlug}, ${companies.slug})`, slugs),
+          ),
+        )
+        .returning({ name: companies.name })
+      if (retired.length) {
+        this.logger.log(`Stopped monitoring ${retired.length} seeds no longer in companies.json`)
       }
 
       this.logger.log('Seeds seeding process finished successfully.')

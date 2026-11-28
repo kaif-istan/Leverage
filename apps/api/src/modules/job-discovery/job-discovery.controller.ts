@@ -26,6 +26,17 @@ export class JobDiscoveryController {
   // They used to be duplicated here too, and because this module loads first,
   // these unscored versions shadowed them (and /jobs/preferences).
 
+  /**
+   * POST /jobs/scrape-all
+   * Starts a full scrape of every monitored company in the background, then
+   * closes removed postings and re-scores all profiles. Returns immediately.
+   */
+  @Post('scrape-all')
+  @HttpCode(HttpStatus.ACCEPTED)
+  scrapeAll() {
+    return this.scraperOrchestrator.triggerFullRound()
+  }
+
   @Post('scrape/:companyId')
   @HttpCode(HttpStatus.OK)
   async scrapeCompany(@Param('companyId') companyId: string) {
