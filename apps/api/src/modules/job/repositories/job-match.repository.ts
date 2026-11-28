@@ -65,7 +65,7 @@ export class JobMatchRepository {
         WITH RankedMatches AS (
           SELECT id, ROW_NUMBER() OVER (
             PARTITION BY profile_id 
-            ORDER BY opportunity_score DESC
+            ORDER BY opportunity_score DESC, overall_score DESC
           ) as new_rank
           FROM ${jobMatches}
           WHERE profile_id = ${profileId}::uuid

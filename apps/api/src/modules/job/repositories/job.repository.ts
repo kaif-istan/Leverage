@@ -165,7 +165,8 @@ export class JobRepository {
     }
 
     const data = await baseQuery
-      .orderBy(orderByClause, desc(jobs.postedAt))
+      // Opportunity scores are rounded, so break ties by match score before recency
+      .orderBy(orderByClause, desc(jobMatches.overallScore), desc(jobs.postedAt))
       .limit(limit)
       .offset(offset)
 

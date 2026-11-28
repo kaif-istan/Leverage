@@ -12,18 +12,20 @@ import { HealthModule } from './modules/health/health.module'
 import { CompanyDiscoveryModule } from './modules/company-discovery/company-discovery.module'
 import { JobDiscoveryModule } from './modules/job-discovery/job-discovery.module'
 import { JobModule } from './modules/job/job.module'
+import { ResumeParserModule } from './modules/resume-parser/resume-parser.module'
 import appConfig from './config/app.config'
 import databaseConfig from './config/database.config'
 import redisConfig from './config/redis.config'
 import openaiConfig from './config/openai.config'
 import ollamaConfig from './config/ollama.config'
+import llmConfig from './config/llm.config'
 
 @Module({
   imports: [
     // Config
     ConfigModule.forRoot({
       isGlobal: true,
-      load: [appConfig, databaseConfig, redisConfig, openaiConfig, ollamaConfig],
+      load: [appConfig, databaseConfig, redisConfig, openaiConfig, ollamaConfig, llmConfig],
       envFilePath: [
         path.resolve(__dirname, '../../../.env.local'),
         path.resolve(__dirname, '../../../.env'),
@@ -81,6 +83,7 @@ import ollamaConfig from './config/ollama.config'
     CompanyDiscoveryModule,
     JobDiscoveryModule,
     JobModule,
+    ResumeParserModule,
   ],
 })
 export class AppModule {}

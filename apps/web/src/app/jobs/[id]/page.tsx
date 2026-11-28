@@ -639,12 +639,10 @@ export default function JobDetailPage({ params }: { params: Promise<{ id: string
             Job Description & Specifications
           </h2>
 
-          <div
-            className="prose prose-invert max-w-none text-slate-300 text-sm md:text-base leading-relaxed flex flex-col gap-4 description-block"
-            dangerouslySetInnerHTML={{
-              __html: job.descriptionHtml || `<p>${job.descriptionText}</p>`,
-            }}
-          />
+          <div className="text-slate-300 text-sm md:text-base leading-relaxed whitespace-pre-line description-block">
+            {/* Plain text keeps line breaks; scraped HTML is never injected into the page */}
+            {job.descriptionText}
+          </div>
         </div>
       </main>
     </div>

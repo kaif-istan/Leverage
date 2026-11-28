@@ -101,6 +101,12 @@ export default function JobsPage() {
             Monitored Startups
           </Link>
           <Link
+            href="/profile"
+            className="text-slate-400 hover:text-white transition-colors text-sm font-medium"
+          >
+            Profile
+          </Link>
+          <Link
             href="/settings/preferences"
             className="text-slate-400 hover:text-white transition-colors text-sm font-medium flex items-center gap-1"
           >

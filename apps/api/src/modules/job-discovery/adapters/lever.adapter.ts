@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common'
 import axios from 'axios'
+import { htmlToText } from '../../skills/html-to-text'
 import { CrawledJob } from './greenhouse.adapter'
 
 @Injectable()
@@ -29,10 +30,7 @@ export class LeverAdapter {
           post.additional || '',
         ].join('\n')
 
-        const cleanText = htmlContent
-          .replace(/<[^>]*>/g, ' ')
-          .replace(/\s+/g, ' ')
-          .trim()
+        const cleanText = htmlToText(htmlContent)
 
         return {
           externalId: String(post.id),
@@ -40,7 +38,7 @@ export class LeverAdapter {
           url: post.hostedUrl || `https://jobs.lever.co/${slug}/${post.id}`,
           location: post.categories?.location || 'Onsite / Remote',
           descriptionHtml: htmlContent,
-          descriptionText: post.descriptionPlain || cleanText,
+          descriptionText: cleanText,
           postedAt: post.createdAt ? new Date(post.createdAt) : new Date(),
           rawPayload: post,
         }
