@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common'
 import axios from 'axios'
+import { htmlToText } from '../../skills/html-to-text'
 import { CrawledJob } from './greenhouse.adapter'
 
 @Injectable()
@@ -20,10 +21,7 @@ export class AshbyAdapter {
       this.logger.log(`Successfully fetched ${jobs.length} Ashby jobs for ${slug}`)
 
       return jobs.map((job: any) => {
-        const cleanText = (job.descriptionHtml || '')
-          .replace(/<[^>]*>/g, ' ')
-          .replace(/\s+/g, ' ')
-          .trim()
+        const cleanText = htmlToText(job.descriptionHtml)
 
         return {
           externalId: String(job.id),

@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common'
 import axios from 'axios'
+import { decodeEntities, htmlToText } from '../../skills/html-to-text'
 
 export interface CrawledJob {
   externalId: string
@@ -31,17 +32,14 @@ export class GreenhouseAdapter {
 
       return jobs.map((job: any) => {
         // Strip HTML tags helper for fallback
-        const cleanText = (job.content || '')
-          .replace(/<[^>]*>/g, ' ')
-          .replace(/\s+/g, ' ')
-          .trim()
+        const cleanText = htmlToText(job.content)
 
         return {
           externalId: String(job.id),
           title: job.title || 'Untitled Role',
           url: `https://boards.greenhouse.io/${slug}/jobs/${job.id}`,
           location: job.location?.name || 'Onsite / Remote',
-          descriptionHtml: job.content || '',
+          descriptionHtml: decodeEntities(job.content || ''),
           descriptionText: cleanText,
           postedAt: job.updated_at ? new Date(job.updated_at) : new Date(),
           rawPayload: job,

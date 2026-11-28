@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing'
 import { IngestionService } from './ingestion.service'
 import { EmbeddingService } from './embedding.service'
+import { SkillExtractorService } from '../../skills/skill-extractor.service'
 import { DRIZZLE_TOKEN } from '../../../database/database.module'
 
 const mockDrizzle = {
@@ -16,6 +17,14 @@ const mockEmbeddingService = {
   getEmbedding: jest.fn().mockResolvedValue(Array(768).fill(0.1)),
 }
 
+const mockSkillExtractor = {
+  extract: jest.fn().mockReturnValue({
+    required: ['React'],
+    preferred: ['Kubernetes'],
+    technologies: ['React', 'Kubernetes'],
+  }),
+}
+
 describe('IngestionService', () => {
   let service: IngestionService
 
@@ -25,6 +34,7 @@ describe('IngestionService', () => {
         IngestionService,
         { provide: DRIZZLE_TOKEN, useValue: mockDrizzle },
         { provide: EmbeddingService, useValue: mockEmbeddingService },
+        { provide: SkillExtractorService, useValue: mockSkillExtractor },
       ],
     }).compile()
 
@@ -74,16 +84,31 @@ describe('IngestionService', () => {
     })
   })
 
-  describe('extractTaxonomyMatches', () => {
-    it('should successfully match skills in text against core taxonomy regexes', () => {
-      const description =
-        'We are looking for a Senior Developer experienced in TypeScript, React, PostgreSQL, and AWS.'
-      const matches = service['extractTaxonomyMatches'](description)
-
-      expect(matches.skills).toContain('Typescript')
-      expect(matches.skills).toContain('React')
-      expect(matches.skills).toContain('Postgresql')
-      expect(matches.skills).toContain('Aws')
+  describe('ingestJob', () => {
+    it('stores required and preferred skills from the shared extractor', async () => {
+      await service.ingestJob(
+        {
+          externalId: '1',
+          title: 'Engineer',
+          url: 'https://example.com/1',
+          location: 'Remote',
+          descriptionHtml: '<p>React</p>',
+          descriptionText: 'React',
+          postedAt: new Date(),
+          rawPayload: {},
+        } as any,
+        'company-id',
+        'source-id',
+      )
+      expect(mockSkillExtractor.extract).toHaveBeenCalledWith('<p>React</p>')
+      expect(mockDrizzle.values).toHaveBeenCalledWith(
+        expect.objectContaining({
+          requiredSkills: ['React'],
+          preferredSkills: ['Kubernetes'],
+          technologies: ['React', 'Kubernetes'],
+          skillsExtractedMethod: 'taxonomy',
+        }),
+      )
     })
   })
 })

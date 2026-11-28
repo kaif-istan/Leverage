@@ -89,6 +89,16 @@ class ApiClient {
     return this.request<T>(path, config)
   }
 
+  /** Multipart upload. Passes a Headers instance so no JSON Content-Type is forced. */
+  async upload<T>(path: string, formData: FormData, options?: FetchOptions): Promise<T> {
+    return this.request<T>(path, {
+      ...options,
+      method: 'POST',
+      body: formData,
+      headers: new Headers(),
+    })
+  }
+
   async delete<T>(path: string, options?: FetchOptions): Promise<T> {
     return this.request<T>(path, { ...options, method: 'DELETE' })
   }

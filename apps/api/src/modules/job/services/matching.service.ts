@@ -2,6 +2,25 @@ import { Injectable, Logger } from '@nestjs/common'
 import { JobMatchRepository } from '../repositories/job-match.repository'
 import { JobRepository } from '../repositories/job.repository'
 import { LocationType, SeniorityLevel } from '@job-hunter/shared'
+import { TaxonomyNormalizerService } from '../../skills/taxonomy-normalizer.service'
+
+/** Titles that are engineering/technical roles (vs. sales, design, ops...) */
+const TECH_TITLE_RE =
+  /\b(engineer(?:ing)?|developer|dev|swe|sre|devops|architect|programmer|scientist|machine learning|ml|ai|backend|back-end|frontend|front-end|full[\s-]?stack|software|infrastructure|platform)\b/i
+
+/** Keyword score for a job whose description names no recognizable tech skills */
+const NO_SKILLS_KEYWORD_SCORE = 0.2
+
+/**
+ * Smoothing for skill overlap: each list behaves as if it had SMOOTHING_K extra
+ * skills matched at SMOOTHING_PRIOR, so "2 of 2" (≈0.7) can't beat a strong
+ * "6 of 8" just because the description happened to name fewer skills.
+ */
+const SMOOTHING_K = 2
+const SMOOTHING_PRIOR = 0.4
+
+/** Multiplier when the candidate targets engineering roles and the job isn't one */
+const ROLE_MISMATCH_FACTOR = 0.5
 
 // Seniority ranking mapping for distance calculations
 const SENIORITY_RANKS: Record<string, number> = {
@@ -21,6 +40,7 @@ export class MatchingService {
   constructor(
     private readonly jobMatchRepo: JobMatchRepository,
     private readonly jobRepo: JobRepository,
+    private readonly taxonomy: TaxonomyNormalizerService,
   ) {}
 
   /**
@@ -43,8 +63,9 @@ export class MatchingService {
     const { keywordScore, matchedSkills, missingRequiredSkills, missingPreferredSkills } =
       this.calculateKeywordMatch(job, profile)
 
-    // Composite Match Score
-    const overallScore = semanticScore * 0.6 + keywordScore * 0.4
+    // Composite Match Score, discounted when the role family doesn't fit
+    const roleFitScore = this.calculateRoleFit(job.title, profile.targetRoles)
+    const overallScore = (semanticScore * 0.6 + keywordScore * 0.4) * roleFitScore
 
     // 3. Seniority Score (0-1)
     const seniorityScore = this.calculateSeniorityScore(
@@ -79,6 +100,15 @@ export class MatchingService {
         score: Math.round(keywordScore * 100),
         description: `Matched ${matchedSkills.length} technical skills / technologies.`,
       },
+      ...(roleFitScore < 1
+        ? [
+            {
+              factor: 'Role Fit',
+              score: Math.round(roleFitScore * 100),
+              description: 'Not an engineering role, unlike your target roles.',
+            },
+          ]
+        : []),
       {
         factor: 'Seniority Check',
         score: Math.round(seniorityScore * 100),
@@ -93,6 +123,7 @@ export class MatchingService {
       overallScore,
       semanticScore,
       keywordScore,
+      roleFitScore,
       seniorityScore,
       locationScore,
       freshnessScore,
@@ -112,8 +143,11 @@ export class MatchingService {
     )
     const candidateTech: string[] = (profile.technologies || []).map((t: string) => t.toLowerCase())
 
-    // Combine into lowercase set
-    const candidateSet = new Set([...candidateSkills, ...candidateTech])
+    // Lowercase set of the candidate's skills plus everything they imply
+    // (OpenTelemetry → Observability, GitHub Actions → GitHub, Next.js → React…)
+    const candidateSet = new Set(
+      this.taxonomy.withImplied([...candidateSkills, ...candidateTech]).map((s) => s.toLowerCase()),
+    )
 
     const jobRequired = (job.requiredSkills || []).map((s: string) => s.toLowerCase())
     const jobPreferred = (job.preferredSkills || []).map((s: string) => s.toLowerCase())
@@ -136,13 +170,24 @@ export class MatchingService {
       (s: string) => !candidateSet.has(s.toLowerCase()),
     )
 
-    const requiredScore = jobRequired.length > 0 ? matchedRequired.length / jobRequired.length : 1.0
-    const preferredScore =
-      jobPreferred.length > 0 ? matchedPreferred.length / jobPreferred.length : 1.0
-    const techScore = jobTech.length > 0 ? matchedTech.length / jobTech.length : 1.0
-
-    // Weighted keyword calculation (70% required skills, 15% preferred skills, 15% tech stack overlap)
-    const keywordScore = requiredScore * 0.7 + preferredScore * 0.15 + techScore * 0.15
+    // Weighted overlap (70% required, 15% preferred, 15% tech stack), computed only
+    // over the lists the job actually has. An empty list used to count as a perfect
+    // 1.0, which made non-technical roles (no skills listed) look like ideal matches.
+    const parts: Array<[number, number, number]> = [
+      [matchedRequired.length, jobRequired.length, 0.7],
+      [matchedPreferred.length, jobPreferred.length, 0.15],
+      [matchedTech.length, jobTech.length, 0.15],
+    ]
+    const present = parts.filter(([, total]) => total > 0)
+    const weightSum = present.reduce((acc, [, , w]) => acc + w, 0)
+    const keywordScore =
+      present.length === 0
+        ? NO_SKILLS_KEYWORD_SCORE
+        : present.reduce(
+            (acc, [hit, total, w]) =>
+              acc + ((hit + SMOOTHING_PRIOR * SMOOTHING_K) / (total + SMOOTHING_K)) * w,
+            0,
+          ) / weightSum
 
     return {
       keywordScore: Math.min(1.0, Math.max(0.0, keywordScore)),
@@ -150,6 +195,20 @@ export class MatchingService {
       missingRequiredSkills: missingRequired,
       missingPreferredSkills: missingPreferred,
     }
+  }
+
+  /**
+   * 1.0 when the job is in the candidate's role family, ROLE_MISMATCH_FACTOR when
+   * they target engineering roles and the job title isn't technical.
+   */
+  private calculateRoleFit(
+    jobTitle: string | null | undefined,
+    targetRoles: string[] | null | undefined,
+  ): number {
+    const roles = targetRoles ?? []
+    const targetsEngineering = roles.length === 0 || roles.some((r) => TECH_TITLE_RE.test(r))
+    if (!targetsEngineering) return 1.0
+    return TECH_TITLE_RE.test(jobTitle ?? '') ? 1.0 : ROLE_MISMATCH_FACTOR
   }
 
   /**

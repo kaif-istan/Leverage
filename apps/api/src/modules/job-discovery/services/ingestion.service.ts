@@ -1,9 +1,11 @@
 import { Injectable, Inject, Logger } from '@nestjs/common'
 import { DRIZZLE_TOKEN, type DrizzleDB } from '../../../database/database.module'
 import { jobs, companies, jobSources } from '../../../database/schema'
-import { eq, and } from 'drizzle-orm'
+import { eq, and, asc, gt } from 'drizzle-orm'
 import { CrawledJob } from '../adapters/greenhouse.adapter'
 import { EmbeddingService } from './embedding.service'
+import { SkillExtractorService } from '../../skills/skill-extractor.service'
+import { htmlToText } from '../../skills/html-to-text'
 
 @Injectable()
 export class IngestionService {
@@ -12,6 +14,7 @@ export class IngestionService {
   constructor(
     @Inject(DRIZZLE_TOKEN) private readonly db: DrizzleDB,
     private readonly embeddingService: EmbeddingService,
+    private readonly skillExtractor: SkillExtractorService,
   ) {}
 
   /**
@@ -32,8 +35,10 @@ export class IngestionService {
         return false
       }
 
-      // 2. Skill & Tech Extraction Heuristics (Regex matching)
-      const { skills, techStack } = this.extractTaxonomyMatches(crawled.descriptionText)
+      // 2. Skill extraction against the shared taxonomy (required vs preferred by section)
+      const extracted = this.skillExtractor.extract(
+        crawled.descriptionHtml || crawled.descriptionText,
+      )
 
       // 3. Seniority Detection Heuristic
       const seniority = this.detectSeniority(crawled.title)
@@ -60,11 +65,12 @@ export class IngestionService {
         locationType,
         descriptionRaw: crawled.descriptionHtml,
         descriptionText: crawled.descriptionText,
-        requiredSkills: skills,
-        skillsExtractedMethod: 'hybrid',
+        requiredSkills: extracted.required,
+        preferredSkills: extracted.preferred,
+        skillsExtractedMethod: 'taxonomy',
         seniorityLevel: seniority as any,
         seniorityDetectedMethod: 'rule_based',
-        technologies: techStack,
+        technologies: extracted.technologies,
         embedding, // Store 768 float array
         postedAt: crawled.postedAt,
         ingestionStage: 'embedded',
@@ -78,68 +84,70 @@ export class IngestionService {
     }
   }
 
-  private extractTaxonomyMatches(text: string): { skills: string[]; techStack: string[] } {
-    const raw = text.toLowerCase()
+  /**
+   * Re-runs text cleanup + skill extraction (and optionally embeddings) over every
+   * stored job. Needed once after extraction logic changes, because ingestion
+   * skips jobs it has already seen.
+   */
+  async reprocessExistingJobs(options: { reembed?: boolean } = {}) {
+    const batchSize = 200
+    let lastId: string | null = null
+    let processed = 0
+    let reembedded = 0
+    let failed = 0
 
-    // Core taxonomies mapped to regex matches
-    const skillsList = [
-      'typescript',
-      'javascript',
-      'python',
-      'go',
-      'golang',
-      'rust',
-      'c++',
-      'c#',
-      'java',
-      'ruby',
-      'react',
-      'next.js',
-      'nextjs',
-      'vue',
-      'angular',
-      'nestjs',
-      'express',
-      'django',
-      'fastapi',
-      'postgresql',
-      'postgres',
-      'redis',
-      'mongodb',
-      'mysql',
-      'elasticsearch',
-      'cassandra',
-      'docker',
-      'kubernetes',
-      'aws',
-      'azure',
-      'gcp',
-      'terraform',
-      'ci/cd',
-      'github actions',
-      'langchain',
-      'llamaindex',
-      'rag',
-      'openai',
-      'llm',
-      'vector databases',
-      'graphql',
-      'grpc',
-    ]
+    for (;;) {
+      const batch: Array<{
+        id: string
+        title: string
+        location: string | null
+        descriptionRaw: string | null
+        descriptionText: string | null
+      }> = await this.db
+        .select({
+          id: jobs.id,
+          title: jobs.title,
+          location: jobs.location,
+          descriptionRaw: jobs.descriptionRaw,
+          descriptionText: jobs.descriptionText,
+        })
+        .from(jobs)
+        .where(lastId ? gt(jobs.id, lastId) : undefined)
+        .orderBy(asc(jobs.id))
+        .limit(batchSize)
 
-    const foundSkills = new Set<string>()
-    for (const skill of skillsList) {
-      const escaped = skill.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&')
-      const regex = new RegExp(`\\b${escaped}\\b`, 'i')
-      if (regex.test(raw)) {
-        foundSkills.add(skill === 'golang' ? 'Go' : skill.charAt(0).toUpperCase() + skill.slice(1))
+      if (batch.length === 0) break
+      lastId = batch[batch.length - 1]!.id
+
+      for (const job of batch) {
+        try {
+          const text = htmlToText(job.descriptionRaw) || job.descriptionText || ''
+          const extracted = this.skillExtractor.extract(text)
+          const update: Partial<typeof jobs.$inferInsert> = {
+            descriptionText: text,
+            requiredSkills: extracted.required,
+            preferredSkills: extracted.preferred,
+            technologies: extracted.technologies,
+            skillsExtractedMethod: 'taxonomy',
+            updatedAt: new Date(),
+          }
+          if (options.reembed) {
+            update.embedding = await this.embeddingService.getEmbedding(
+              `Title: ${job.title}\nLocation: ${job.location ?? ''}\nDescription: ${text}`,
+            )
+            reembedded++
+          }
+          await this.db.update(jobs).set(update).where(eq(jobs.id, job.id))
+          processed++
+        } catch (err: any) {
+          failed++
+          this.logger.warn(`Reprocess failed for job ${job.id}: ${err.message}`)
+        }
       }
+      this.logger.log(`Reprocessed ${processed} jobs so far...`)
     }
 
-    return {
-      skills: Array.from(foundSkills),
-      techStack: Array.from(foundSkills), // MVP overlaps skills and tech
-    }
+    return { processed, reembedded, failed }
   }
 
   private detectSeniority(

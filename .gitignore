@@ -45,3 +45,5 @@ loki_data/
 
 # Test coverage
 coverage/
+
+*.tsbuildinfo
