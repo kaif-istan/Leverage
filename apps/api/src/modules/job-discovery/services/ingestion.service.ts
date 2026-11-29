@@ -32,7 +32,7 @@ export class IngestionService {
    * Processes a crawled job through Stage 1 pipeline:
    * Deduplication -> Normalization -> Taxonomy Extraction -> Vector Embedding -> DB Insert.
    */
-  async ingestJob(crawled: CrawledJob, companyId: string, sourceId: string) {
+  async ingestJob(crawled: CrawledJob, companyId: string, sourceId: string): Promise<boolean> {
     try {
       // 1. Deduplication Check
       const [existing] = await this.db
@@ -43,11 +43,11 @@ export class IngestionService {
 
       if (existing) {
         // Job already exists, let's skip to avoid duplicates
-        return
+        return false
       }
 
       if (process.env['INGEST_ROLES'] !== 'all' && !isEngineeringRole(crawled.title)) {
-        return
+        return false
       }
 
       // 2. Skill extraction against the shared taxonomy (required vs preferred by section)
@@ -92,8 +92,10 @@ export class IngestionService {
       })
 
       this.logger.log(`Successfully ingested job: ${crawled.title} (${crawled.location})`)
+      return true
     } catch (err: any) {
       this.logger.error(`Failed to ingest job ${crawled.title}: ${err.message}`, err.stack)
+      return false
     }
   }
 
