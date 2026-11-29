@@ -180,4 +180,37 @@ describe('MatchingService', () => {
     })
     expect(result.roleFitScore).toBe(0.5)
   })
+
+  it('discounts support/CRM titles and internships for an experienced developer', async () => {
+    const factorFor = async (title: string, yoe = 2.1, targetRoles = ['Full Stack Developer']) => {
+      mockJobRepo.findJobById.mockResolvedValueOnce({
+        id: 'j',
+        title,
+        requiredSkills: ['React'],
+        preferredSkills: [],
+        technologies: [],
+        seniorityLevel: 'mid',
+        locationType: 'remote',
+        postedAt: new Date(),
+        embedding: Array(768).fill(0.1),
+      })
+      const r = await service.computeMatchScore('j', {
+        skills: ['React'],
+        technologies: [],
+        targetRoles,
+        totalYoe: yoe,
+        embedding: Array(768).fill(0.1),
+      })
+      return r.roleTypeFactor
+    }
+    expect(await factorFor('Software Engineer 3')).toBe(1)
+    expect(await factorFor('Technical Support Engineer 2')).toBe(0.6)
+    expect(await factorFor('Salesforce Developer III')).toBe(0.6)
+    expect(await factorFor('Business System Engineer')).toBe(0.6)
+    expect(await factorFor('People Systems Engineer')).toBe(0.6)
+    expect(await factorFor('Partner Deployed Engineer - APAC')).toBe(0.6)
+    expect(await factorFor('Backend Engineering Intern')).toBe(0.3)
+    expect(await factorFor('Backend Engineering Intern', 0)).toBe(1)
+    expect(await factorFor('Solutions Engineer', 2, ['Solutions Engineer'])).toBe(1)
+  })
 })

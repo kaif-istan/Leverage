@@ -2,6 +2,8 @@ import { Injectable, Logger, Inject } from '@nestjs/common'
 import { JobRepository } from '../repositories/job.repository'
 import { JobMatchRepository } from '../repositories/job-match.repository'
 import { ExplanationBuilder } from '../utils/explanation-builder'
+import { classifyEligibility } from '../utils/location-eligibility'
+import { assessExperienceFit } from '../utils/experience-fit'
 import { eq } from 'drizzle-orm'
 import { DRIZZLE_TOKEN, type DrizzleDB } from '../../../database/database.module'
 import { userPreferences, companyIntelligence } from '../../../database/schema'
@@ -169,7 +171,25 @@ export class OpportunityScoreService {
       remoteSignal * wRemote +
       freshnessSignal * wFresh
 
-    const opportunityScore = Math.round(computedScoreFloat * 100)
+    // ─── ELIGIBILITY GATE ─────────────────────────────────────────────────────
+    // A role you can't take (e.g. "Remote - USA" when you live in India) shouldn't
+    // rank high no matter how well it matches, so it scales the whole score.
+    const eligibility = classifyEligibility({
+      candidateLocation: profile.location,
+      jobLocation: job.location,
+      jobLocationType: job.locationType,
+      jobDescription: job.descriptionText,
+    })
+    // Same idea for level: a role asking for 5+ years when you have 2 shouldn't
+    // rank high just because the stack matches.
+    const experience = assessExperienceFit({
+      candidateYears: profile.totalYoe,
+      jobTitle: job.title,
+      jobDescription: job.descriptionText,
+    })
+    const opportunityScore = Math.round(
+      computedScoreFloat * eligibility.factor * experience.factor * 100,
+    )
 
     // Build template reasons
     const opportunityBoostReasons = ExplanationBuilder.buildOpportunityExplanation({
@@ -186,8 +206,38 @@ export class OpportunityScoreService {
       },
     })
 
+    {
+      const direction =
+        eligibility.kind === 'no_candidate_location'
+          ? 'neutral'
+          : eligibility.factor >= 0.85
+            ? 'boost'
+            : eligibility.factor >= 0.5
+              ? 'neutral'
+              : 'drag'
+      opportunityBoostReasons.unshift({
+        factor: 'Experience Fit',
+        direction:
+          experience.requiredYears === null
+            ? 'neutral'
+            : experience.factor >= 1
+              ? 'boost'
+              : experience.factor >= 0.6
+                ? 'neutral'
+                : 'drag',
+        description: experience.description,
+      })
+      opportunityBoostReasons.unshift({
+        factor: 'Location Eligibility',
+        direction,
+        description: eligibility.description,
+      })
+    }
+
     return {
       opportunityScore: Math.min(100, Math.max(0, opportunityScore)),
+      eligibility: eligibility.kind,
+      requiredYears: experience.requiredYears,
       salarySignal,
       companyQualitySignal,
       hiringVelocitySignal,

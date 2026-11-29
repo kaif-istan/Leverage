@@ -8,6 +8,17 @@ import { TaxonomyNormalizerService } from '../../skills/taxonomy-normalizer.serv
 const TECH_TITLE_RE =
   /\b(engineer(?:ing)?|developer|dev|swe|sre|devops|architect|programmer|scientist|machine learning|ml|ai|backend|back-end|frontend|front-end|full[\s-]?stack|software|infrastructure|platform)\b/i
 
+/**
+ * Technical-sounding titles that aren't product software engineering: support,
+ * enterprise-IT/CRM, pre-sales, implementation. Discounted for developer targets.
+ */
+const ADJACENT_TITLE_RE =
+  /\b(support|salesforce|servicenow|workday|netsuite|sap|presales|pre-sales|sales engineer|solutions? (?:engineer|architect|consultant)|applications engineer|implementation|business systems?|people systems?|it systems?|gtm|revops|partner (?:deployed |solutions? )?engineer|it (?:engineer|administrator|support)|helpdesk|help desk|customer|field engineer|deployment strategist)\b/i
+const ADJACENT_ROLE_FACTOR = 0.6
+
+const INTERN_RE = /\b(intern|internship|apprentice|co-?op)\b/i
+const INTERN_FACTOR = 0.3
+
 /** Keyword score for a job whose description names no recognizable tech skills */
 const NO_SKILLS_KEYWORD_SCORE = 0.2
 
@@ -63,9 +74,14 @@ export class MatchingService {
     const { keywordScore, matchedSkills, missingRequiredSkills, missingPreferredSkills } =
       this.calculateKeywordMatch(job, profile)
 
-    // Composite Match Score, discounted when the role family doesn't fit
+    // Composite Match Score, discounted when the role family or level doesn't fit
     const roleFitScore = this.calculateRoleFit(job.title, profile.targetRoles)
-    const overallScore = (semanticScore * 0.6 + keywordScore * 0.4) * roleFitScore
+    const roleTypeFactor = this.calculateRoleTypeFactor(
+      job.title,
+      profile.targetRoles,
+      profile.totalYoe,
+    )
+    const overallScore = (semanticScore * 0.6 + keywordScore * 0.4) * roleFitScore * roleTypeFactor
 
     // 3. Seniority Score (0-1)
     const seniorityScore = this.calculateSeniorityScore(
@@ -100,6 +116,17 @@ export class MatchingService {
         score: Math.round(keywordScore * 100),
         description: `Matched ${matchedSkills.length} technical skills / technologies.`,
       },
+      ...(roleTypeFactor < 1
+        ? [
+            {
+              factor: 'Role Type',
+              score: Math.round(roleTypeFactor * 100),
+              description: INTERN_RE.test(job.title ?? '')
+                ? 'Internship, below your experience level.'
+                : 'Support / IT / pre-sales role rather than product engineering.',
+            },
+          ]
+        : []),
       ...(roleFitScore < 1
         ? [
             {
@@ -124,6 +151,7 @@ export class MatchingService {
       semanticScore,
       keywordScore,
       roleFitScore,
+      roleTypeFactor,
       seniorityScore,
       locationScore,
       freshnessScore,
@@ -209,6 +237,24 @@ export class MatchingService {
     const targetsEngineering = roles.length === 0 || roles.some((r) => TECH_TITLE_RE.test(r))
     if (!targetsEngineering) return 1.0
     return TECH_TITLE_RE.test(jobTitle ?? '') ? 1.0 : ROLE_MISMATCH_FACTOR
+  }
+
+  /**
+   * Discounts support/IT/pre-sales titles for candidates targeting developer
+   * roles (unless they target those themselves), and internships for anyone
+   * with a year or more of experience.
+   */
+  private calculateRoleTypeFactor(
+    jobTitle: string | null | undefined,
+    targetRoles: string[] | null | undefined,
+    yoe: number | null | undefined,
+  ): number {
+    const title = jobTitle ?? ''
+    let factor = 1.0
+    if (INTERN_RE.test(title) && (yoe ?? 0) >= 1) factor *= INTERN_FACTOR
+    const targetsAdjacent = (targetRoles ?? []).some((r) => ADJACENT_TITLE_RE.test(r))
+    if (!targetsAdjacent && ADJACENT_TITLE_RE.test(title)) factor *= ADJACENT_ROLE_FACTOR
+    return factor
   }
 
   /**

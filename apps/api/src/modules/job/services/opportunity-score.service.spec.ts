@@ -78,4 +78,25 @@ describe('OpportunityScoreService', () => {
     expect(result.remoteSignal).toBe(1.0) // Remote matches Remote
     expect(result.opportunityBoostReasons.length).toBeGreaterThan(0)
   })
+
+  it('scales the score down for roles the candidate cannot take from their location', async () => {
+    const base = await service.computeOpportunityScore('job-123', {
+      id: 'p1',
+      userId: 'u1',
+      location: '',
+    })
+    mockJobRepo.findJobById.mockResolvedValueOnce({
+      ...(await mockJobRepo.findJobById()),
+      location: 'Remote - USA',
+      locationType: 'remote',
+    })
+    const restricted = await service.computeOpportunityScore('job-123', {
+      id: 'p1',
+      userId: 'u1',
+      location: 'Hyderabad',
+    })
+    expect(restricted.eligibility).toBe('remote_restricted')
+    expect(restricted.opportunityScore).toBeLessThan(base.opportunityScore * 0.3)
+    expect(restricted.opportunityBoostReasons[0].factor).toBe('Location Eligibility')
+  })
 })
