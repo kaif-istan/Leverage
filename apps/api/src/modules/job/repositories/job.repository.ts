@@ -1,5 +1,5 @@
 import { Injectable, Inject } from '@nestjs/common'
-import { eq, and, or, ilike, sql, desc, asc, count } from 'drizzle-orm'
+import { eq, and, or, ilike, sql, desc, asc, count, gte, gt, isNull } from 'drizzle-orm'
 import { DRIZZLE_TOKEN, type DrizzleDB } from '../../../database/database.module'
 import {
   jobs,
@@ -16,10 +16,18 @@ export interface FindJobsOptions {
   limit: number
   search?: string | undefined
   locationType?: string | undefined
-  seniority?: string | undefined
+  /** 'mine' hides roles well above the candidate's experience */
+  level?: 'mine' | 'stretch' | undefined
+  /** Hide roles the candidate can't take from their location */
+  eligibleOnly?: boolean | undefined
   sort?: string | undefined
   profileId: string
 }
+
+/** Experience factor below this = roughly 2+ years above the candidate (see factorForGap) */
+export const MY_LEVEL_MIN_EXPERIENCE_FACTOR = 0.6
+/** Eligibility factor at or below this = remote-other-countries / onsite abroad */
+export const MAX_INELIGIBLE_FACTOR = 0.2
 
 @Injectable()
 export class JobRepository {
@@ -83,7 +91,7 @@ export class JobRepository {
    * Finds paginated, filtered, and sorted jobs for a candidate profile.
    */
   async findJobs(options: FindJobsOptions): Promise<{ data: any[]; total: number }> {
-    const { page, limit, search, locationType, seniority, sort, profileId } = options
+    const { page, limit, search, locationType, level, eligibleOnly, sort, profileId } = options
     const offset = (page - 1) * limit
 
     // Build conditions
@@ -93,8 +101,22 @@ export class JobRepository {
       conditions.push(eq(jobs.locationType, locationType as any))
     }
 
-    if (seniority) {
-      conditions.push(eq(jobs.seniorityLevel, seniority as any))
+    // Unscored jobs (null factors) stay visible so nothing silently disappears
+    if (level !== 'stretch') {
+      conditions.push(
+        or(
+          isNull(jobMatches.experienceFactor),
+          gte(jobMatches.experienceFactor, MY_LEVEL_MIN_EXPERIENCE_FACTOR),
+        ) as any,
+      )
+    }
+    if (eligibleOnly) {
+      conditions.push(
+        or(
+          isNull(jobMatches.eligibilityFactor),
+          gt(jobMatches.eligibilityFactor, MAX_INELIGIBLE_FACTOR),
+        ) as any,
+      )
     }
 
     if (search) {
@@ -111,7 +133,13 @@ export class JobRepository {
     const whereClause = and(...conditions)
 
     // Subquery or count check
-    const [countResult] = await this.db.select({ value: count() }).from(jobs).where(whereClause)
+    // Same joins as the data query, since filters reference job_matches
+    const [countResult] = await this.db
+      .select({ value: count() })
+      .from(jobs)
+      .innerJoin(companies, eq(jobs.companyId, companies.id))
+      .leftJoin(jobMatches, and(eq(jobs.id, jobMatches.jobId), eq(jobMatches.profileId, profileId)))
+      .where(whereClause)
 
     const total = countResult?.value || 0
 
@@ -136,6 +164,9 @@ export class JobRepository {
         matchScore: jobMatches.overallScore,
         opportunityScore: jobMatches.opportunityScore,
         opportunityRank: jobMatches.opportunityRank,
+        requiredYears: jobMatches.requiredYears,
+        experienceFactor: jobMatches.experienceFactor,
+        eligibilityKind: jobMatches.eligibilityKind,
         // Company
         company: {
           id: companies.id,

@@ -47,7 +47,8 @@ export class JobService {
       page: number
       search?: string | undefined
       locationType?: string | undefined
-      seniority?: string | undefined
+      level?: 'mine' | 'stretch' | undefined
+      eligibleOnly?: boolean | undefined
       sort?: string | undefined
       limit?: number | undefined
     },
@@ -63,7 +64,8 @@ export class JobService {
       limit,
       search: filters.search,
       locationType: filters.locationType,
-      seniority: filters.seniority,
+      level: filters.level,
+      eligibleOnly: filters.eligibleOnly,
       sort: filters.sort,
       profileId: profile.id,
     })
@@ -201,6 +203,10 @@ export class JobService {
       weightsSnapshot: oppData.weightsSnapshot,
       opportunityBoostReasons: oppData.opportunityBoostReasons,
       opportunityComputedAt: new Date(),
+      experienceFactor: oppData.experienceFactor,
+      requiredYears: oppData.requiredYears,
+      eligibilityKind: oppData.eligibility,
+      eligibilityFactor: oppData.eligibilityFactor,
     }
 
     // Save consolidated matching results

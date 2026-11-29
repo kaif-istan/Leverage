@@ -484,6 +484,11 @@ export const jobMatches = pgTable(
     weightsSnapshot: jsonb('weights_snapshot'),
     opportunityBoostReasons: jsonb('opportunity_boost_reasons').notNull().default([]),
     opportunityComputedAt: timestamp('opportunity_computed_at', { withTimezone: true }),
+    // Ranking gates (see utils/experience-fit.ts and utils/location-eligibility.ts)
+    experienceFactor: real('experience_factor'),
+    requiredYears: real('required_years'),
+    eligibilityKind: text('eligibility_kind'),
+    eligibilityFactor: real('eligibility_factor'),
     // Skill analysis
     matchedSkills: text('matched_skills').array().notNull().default([]),
     missingRequiredSkills: text('missing_required_skills').array().notNull().default([]),

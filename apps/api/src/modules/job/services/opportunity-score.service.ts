@@ -237,7 +237,9 @@ export class OpportunityScoreService {
     return {
       opportunityScore: Math.min(100, Math.max(0, opportunityScore)),
       eligibility: eligibility.kind,
+      eligibilityFactor: eligibility.factor,
       requiredYears: experience.requiredYears,
+      experienceFactor: experience.factor,
       salarySignal,
       companyQualitySignal,
       hiringVelocitySignal,

@@ -53,7 +53,8 @@ export class JobController {
     @Query('limit') limit?: string,
     @Query('search') search?: string,
     @Query('locationType') locationType?: string,
-    @Query('seniority') seniority?: string,
+    @Query('level') level?: string,
+    @Query('eligible') eligible?: string,
     @Query('sort') sort?: string,
   ) {
     const userId = req.user.id
@@ -65,7 +66,10 @@ export class JobController {
       limit: parsedLimit,
       search,
       locationType,
-      seniority,
+      // 'mine' (default) hides roles well above your experience; 'stretch' shows all
+      level: level === 'stretch' ? 'stretch' : 'mine',
+      // Hide roles you can't take from your location unless eligible=false
+      eligibleOnly: eligible !== 'false',
       sort,
     })
 

@@ -23,7 +23,10 @@ export default function JobsPage() {
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [locationType, setLocationType] = useState('')
-  const [seniority, setSeniority] = useState('')
+  // 'mine' hides roles well above your experience; 'stretch' shows them (still ranked lower)
+  const [level, setLevel] = useState<'mine' | 'stretch'>('mine')
+  // Hide roles you can't take from your location (e.g. "Remote - USA" from India)
+  const [eligibleOnly, setEligibleOnly] = useState(true)
   const [sort, setSort] = useState('opportunityScore')
   const [page, setPage] = useState(1)
   const [refreshing, setRefreshing] = useState(false)
@@ -36,7 +39,8 @@ export default function JobsPage() {
           page,
           search,
           locationType,
-          seniority,
+          level,
+          eligible: eligibleOnly,
           sort,
           limit: 15,
         },
@@ -52,7 +56,7 @@ export default function JobsPage() {
 
   useEffect(() => {
     fetchJobs()
-  }, [page, locationType, seniority, sort])
+  }, [page, locationType, level, eligibleOnly, sort])
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -173,29 +177,10 @@ export default function JobsPage() {
                 }}
                 className="w-full bg-slate-900/40 border border-white/10 rounded-xl py-3 px-4 text-sm focus:outline-none focus:border-primary text-slate-300 appearance-none cursor-pointer pr-10"
               >
-                <option value="">Any Location</option>
-                <option value="remote">Fully Remote</option>
-                <option value="hybrid">Hybrid Work</option>
-                <option value="onsite">Onsite Only</option>
-              </select>
-            </div>
-
-            <div className="relative flex-1 md:flex-none">
-              <select
-                value={seniority}
-                onChange={(e) => {
-                  setSeniority(e.target.value)
-                  setPage(1)
-                }}
-                className="w-full bg-slate-900/40 border border-white/10 rounded-xl py-3 px-4 text-sm focus:outline-none focus:border-primary text-slate-300 appearance-none cursor-pointer pr-10"
-              >
-                <option value="">Any Seniority</option>
-                <option value="junior">Junior</option>
-                <option value="mid">Mid</option>
-                <option value="senior">Senior</option>
-                <option value="staff">Staff/Principal</option>
-                <option value="lead">Tech Lead</option>
-                <option value="manager">Engineering Manager</option>
+                <option value="">Any work mode</option>
+                <option value="remote">Remote</option>
+                <option value="hybrid">Hybrid</option>
+                <option value="onsite">On-site</option>
               </select>
             </div>
 
@@ -223,6 +208,28 @@ export default function JobsPage() {
             </button>
           </div>
         </form>
+
+        {/* Personalization toggles: both default to the strict, personalized view */}
+        <div className="flex flex-wrap items-center gap-3 -mt-4">
+          <TogglePill
+            active={level === 'mine'}
+            onClick={() => {
+              setLevel(level === 'mine' ? 'stretch' : 'mine')
+              setPage(1)
+            }}
+            label={level === 'mine' ? 'My level' : 'Including stretch roles'}
+            title="My level hides roles asking for roughly 2+ more years than you have. Turn off to include stretch roles (still ranked lower)."
+          />
+          <TogglePill
+            active={eligibleOnly}
+            onClick={() => {
+              setEligibleOnly(!eligibleOnly)
+              setPage(1)
+            }}
+            label={eligibleOnly ? 'Only roles I can take' : "Including roles I can't take"}
+            title="Hides remote roles restricted to other countries and on-site roles abroad, based on your profile location."
+          />
+        </div>
 
         {/* Jobs List */}
         {loading ? (
@@ -270,9 +277,16 @@ export default function JobsPage() {
                       <span className="text-xs text-slate-500 capitalize bg-slate-900 px-2 py-1 rounded border border-white/5">
                         {job.locationType}
                       </span>
-                      <span className="text-xs text-slate-500 capitalize bg-slate-900 px-2 py-1 rounded border border-white/5">
-                        {job.seniorityLevel}
-                      </span>
+                      {job.requiredYears != null && (
+                        <span className="text-xs text-slate-500 bg-slate-900 px-2 py-1 rounded border border-white/5">
+                          {job.requiredYears}+ yrs
+                        </span>
+                      )}
+                      {job.experienceFactor != null && job.experienceFactor < 0.6 && (
+                        <span className="text-xs text-amber-300 bg-amber-500/10 px-2 py-1 rounded border border-amber-500/20">
+                          Stretch
+                        </span>
+                      )}
 
                       {/* Opportunity Score Badge */}
                       {hasOppScore && (
@@ -373,5 +387,34 @@ export default function JobsPage() {
         )}
       </main>
     </div>
+  )
+}
+
+function TogglePill({
+  active,
+  onClick,
+  label,
+  title,
+}: {
+  active: boolean
+  onClick: () => void
+  label: string
+  title: string
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={title}
+      aria-pressed={active}
+      className={`flex items-center gap-2 rounded-full border px-4 py-1.5 text-xs font-medium transition-colors ${
+        active
+          ? 'border-primary/40 bg-primary/15 text-primary'
+          : 'border-white/10 bg-slate-900/40 text-slate-400 hover:text-white'
+      }`}
+    >
+      <span className={`h-2 w-2 rounded-full ${active ? 'bg-primary' : 'bg-slate-600'}`} />
+      {label}
+    </button>
   )
 }
