@@ -123,7 +123,7 @@ export class ResumeParserService {
     if (affectsEmbedding) {
       patch.embedding = await this.embed({
         targetRoles: patch.targetRoles ?? current.targetRoles,
-        summary: patch.summary !== undefined ? (patch.summary ?? null) : current.summary,
+        summary: patch.summary !== undefined ? patch.summary : current.summary,
         skills: (patch.skills ?? current.skills) as string[],
         technologies: patch.technologies ?? current.technologies,
         workHistory: current.workHistory as WorkHistoryItem[],

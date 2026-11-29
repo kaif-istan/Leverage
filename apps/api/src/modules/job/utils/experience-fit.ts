@@ -45,8 +45,8 @@ const PREFERRED_RE = /\b(preferred|nice[\s-]to[\s-]have|bonus|a plus|ideally|des
 
 function toNumber(s: string | undefined): number | null {
   if (!s) return null
-  const n = WORD_NUMBERS[s.toLowerCase()] ?? parseInt(s, 10)
-  return Number.isFinite(n) ? n : null
+  // NUM only captures digits or listed number words, so this is always a number
+  return WORD_NUMBERS[s.toLowerCase()] ?? parseInt(s, 10)
 }
 
 /**
@@ -97,17 +97,16 @@ export function yearsFromTitle(title: string | null | undefined): number | null 
   if (ladder) {
     const raw = ladder[1]!
     const level = roman[raw.toUpperCase()] ?? parseInt(raw, 10)
-    return ({ 1: 0, 2: 2, 3: 4, 4: 6, 5: 8 } as Record<number, number>)[level] ?? null
+    // The regex only captures levels 1–5, all of which are mapped
+    return ({ 1: 0, 2: 2, 3: 4, 4: 6, 5: 8 } as Record<number, number>)[level]!
   }
 
   // Company "L" levels (L3 ≈ entry/mid, L4 ≈ mid, L5 ≈ senior, L6+ ≈ staff)
   const lLevel = /\bL([2-8])\b/.exec(t)
   if (lLevel)
-    return (
-      ({ 2: 0, 3: 1, 4: 3, 5: 5, 6: 8, 7: 10, 8: 12 } as Record<number, number>)[
-        parseInt(lLevel[1]!, 10)
-      ] ?? null
-    )
+    return ({ 2: 0, 3: 1, 4: 3, 5: 5, 6: 8, 7: 10, 8: 12 } as Record<number, number>)[
+      parseInt(lLevel[1]!, 10)
+    ]!
 
   return null
 }

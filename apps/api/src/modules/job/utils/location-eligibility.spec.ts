@@ -85,3 +85,18 @@ describe('location eligibility (candidate in Hyderabad)', () => {
     expect(r.factor).toBe(1)
   })
 })
+
+describe('location eligibility edge cases', () => {
+  it('handles missing job location and type', () => {
+    const r = classifyEligibility({
+      candidateLocation: 'Hyderabad',
+      jobLocation: null,
+      jobLocationType: null,
+    })
+    expect(r.kind).toBe('unknown')
+    expect(r.description).toContain('unspecified location')
+  })
+  it('treats an ambiguous candidate location (two countries) as unknown', () => {
+    expect(detectCandidateCountry('London or Bangalore')).toBeNull()
+  })
+})

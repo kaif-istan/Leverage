@@ -22,3 +22,16 @@ describe('htmlToText', () => {
     expect(decodeEntities('it&#39;s &#x2014; ok&nbsp;now')).toBe('it’s — ok now'.replace('’', "'"))
   })
 })
+
+describe('decodeEntities edge cases', () => {
+  it('keeps unknown or invalid entities as-is and decodes uppercase hex', () => {
+    expect(decodeEntities('&unknownthing; &#0; &#x110000; &#X41;')).toBe(
+      '&unknownthing; &#0; &#x110000; A',
+    )
+  })
+  it('strips script/style blocks and empty bullets', () => {
+    expect(
+      htmlToText('<style>.a{}</style><script>x()</script><ul><li></li><li>React</li></ul>'),
+    ).toBe('• React')
+  })
+})

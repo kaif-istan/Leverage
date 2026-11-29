@@ -1,4 +1,5 @@
 import { MatchReason, OpportunityReason } from '@job-hunter/shared'
+import { salaryMidpoint } from './salary'
 
 export class ExplanationBuilder {
   /**
@@ -70,8 +71,8 @@ export class ExplanationBuilder {
     } = data
 
     // 1. Salary Boosts / Drags
-    if (job.salaryMin || job.salaryMax) {
-      const midpoint = ((job.salaryMin || 0) + (job.salaryMax || 0)) / 2
+    const midpoint = salaryMidpoint(job)
+    if (midpoint !== null) {
       const targetMin = preferences.salaryMin || 100000
       const pctOver = Math.round(((midpoint - targetMin) / targetMin) * 100)
 

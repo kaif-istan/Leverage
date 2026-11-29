@@ -4,6 +4,7 @@ import { JobMatchRepository } from '../repositories/job-match.repository'
 import { ExplanationBuilder } from '../utils/explanation-builder'
 import { classifyEligibility } from '../utils/location-eligibility'
 import { assessExperienceFit } from '../utils/experience-fit'
+import { salaryMidpoint } from '../utils/salary'
 import { eq } from 'drizzle-orm'
 import { DRIZZLE_TOKEN, type DrizzleDB } from '../../../database/database.module'
 import { userPreferences, companyIntelligence } from '../../../database/schema'
@@ -60,11 +61,8 @@ export class OpportunityScoreService {
 
     // ─── SIGNAL 2: Salary Attractiveness (25%) ──────────────────────────────────
     let salarySignal = 0.5 // neutral fallback
-    if (job.salaryMin || job.salaryMax) {
-      const minSal = job.salaryMin || 0
-      const maxSal = job.salaryMax || job.salaryMin || 0
-      const midpoint = (minSal + maxSal) / 2
-
+    const midpoint = salaryMidpoint(job)
+    if (midpoint !== null) {
       const ratio = midpoint / salaryTarget
       // Scale from 0 to 1.5 target, capped at 1.0 similarity signal
       salarySignal = Math.min(ratio, 1.5) / 1.5

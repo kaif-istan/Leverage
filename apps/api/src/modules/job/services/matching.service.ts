@@ -121,7 +121,7 @@ export class MatchingService {
             {
               factor: 'Role Type',
               score: Math.round(roleTypeFactor * 100),
-              description: INTERN_RE.test(job.title ?? '')
+              description: INTERN_RE.test(job.title)
                 ? 'Internship, below your experience level.'
                 : 'Support / IT / pre-sales role rather than product engineering.',
             },

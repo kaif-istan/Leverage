@@ -107,3 +107,67 @@ describe('SkillExtractorService', () => {
     expect(r.required).toEqual(['Kubernetes', 'TypeScript'])
   })
 })
+
+describe('SkillExtractorService initialization and input handling', () => {
+  it('loads the taxonomy and builds matchers on module init', () => {
+    const taxonomy = new TaxonomyNormalizerService()
+    jest.spyOn((taxonomy as any).logger, 'log').mockImplementation(() => undefined)
+    const extractor = new SkillExtractorService(taxonomy)
+    extractor.onModuleInit()
+    expect(extractor.extract('We use TypeScript and Kubernetes').required).toEqual([
+      'TypeScript',
+      'Kubernetes',
+    ])
+  })
+
+  it('handles empty input and lines that only contain skills after a non-label colon', () => {
+    const extractor = makeExtractor()
+    expect(extractor.extract(null)).toEqual({ required: [], preferred: [], technologies: [] })
+    expect(extractor.extract(undefined).required).toEqual([])
+    expect(extractor.extract('\n\n  \n').required).toEqual([])
+    expect(extractor.extract('Note: we deploy with Terraform').required).toEqual(['Terraform'])
+    expect(extractor.extract('Benefits: free Go lessons').required).toEqual([])
+  })
+
+  it('treats headings ending in a colon as headings even when long', () => {
+    const extractor = makeExtractor()
+    const r = extractor.extract(
+      'What would make you stand out from other applicants:\n• Kubernetes\nNot a heading at all.\n• Terraform',
+    )
+    expect(r.preferred).toEqual(['Kubernetes', 'Terraform'])
+  })
+
+  it('ignores headings it does not recognize', () => {
+    const extractor = makeExtractor()
+    expect(extractor.extract('Our mission\n• TypeScript').required).toEqual(['TypeScript'])
+  })
+})
+
+describe('SkillExtractorService edge cases', () => {
+  it('ignores empty aliases instead of matching everywhere', () => {
+    const taxonomy = new TaxonomyNormalizerService()
+    taxonomy.load([{ name: 'React', aliases: [''] }])
+    const extractor = new SkillExtractorService(taxonomy)
+    extractor.build()
+    expect(extractor.extract('We use React daily').required).toEqual(['React'])
+    expect(extractor.extract('Nothing relevant here').required).toEqual([])
+  })
+
+  it('does not treat symbol-only or overly long lines as headings', () => {
+    const extractor = makeExtractor()
+    const longHeading =
+      'Here is a very long line that ends with a colon but is far too long to be a heading:'
+    expect(extractor.extract(`Nice to have\n###\n• Terraform`).preferred).toEqual(['Terraform'])
+    expect(extractor.extract(`Nice to have\n${longHeading}\n• Terraform`).preferred).toEqual([
+      'Terraform',
+    ])
+  })
+})
+
+describe('SkillExtractorService list items', () => {
+  it('never treats a bullet as a heading, even when it reads like one', () => {
+    const extractor = makeExtractor()
+    const r = extractor.extract('Nice to have\n• Requirements\n• Terraform')
+    expect(r.preferred).toEqual(['Terraform'])
+  })
+})

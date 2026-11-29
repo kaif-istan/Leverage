@@ -1,100 +1,87 @@
-import { Test, TestingModule } from '@nestjs/testing'
-import { AuthService } from './auth.service'
-import { JwtService } from '@nestjs/jwt'
-import { ConfigService } from '@nestjs/config'
-import { DRIZZLE_TOKEN } from '../../database/database.module'
+import { UnauthorizedException } from '@nestjs/common'
 import * as bcrypt from 'bcryptjs'
+import { AuthService } from './auth.service'
+import { createDbMock } from '../../test-utils/drizzle-mock'
 
 jest.mock('bcryptjs')
 const mockedBcrypt = bcrypt as jest.Mocked<typeof bcrypt>
 
-const mockDrizzle = {
-  select: jest.fn().mockReturnThis(),
-  from: jest.fn().mockReturnThis(),
-  where: jest.fn().mockReturnThis(),
-  limit: jest.fn().mockImplementation(() => []),
-  insert: jest.fn().mockReturnThis(),
-  values: jest.fn().mockReturnThis(),
-  onConflictDoNothing: jest.fn().mockReturnThis(),
-  returning: jest
-    .fn()
-    .mockResolvedValue([{ id: 'mock-user-uuid', email: 'test@user.com', name: 'Test User' }]),
-}
-
-const mockJwtService = {
-  sign: jest.fn().mockReturnValue('mock-jwt-token-string'),
-}
-
-const mockConfigService = {
-  get: jest.fn((key: string, fallback?: any) => fallback),
-}
-
 describe('AuthService', () => {
+  const jwt = { sign: jest.fn().mockReturnValue('signed-token') }
+  let m: ReturnType<typeof createDbMock>
   let service: AuthService
 
-  beforeEach(async () => {
-    const module: TestingModule = await Test.createTestingModule({
-      providers: [
-        AuthService,
-        { provide: DRIZZLE_TOKEN, useValue: mockDrizzle },
-        { provide: JwtService, useValue: mockJwtService },
-        { provide: ConfigService, useValue: mockConfigService },
-      ],
-    }).compile()
-
-    service = module.get<AuthService>(AuthService)
+  beforeEach(() => {
     jest.clearAllMocks()
-  })
-
-  it('should be defined', () => {
-    expect(service).toBeDefined()
+    m = createDbMock()
+    service = new AuthService(m.db, jwt as any, {} as any)
   })
 
   describe('validateUser', () => {
-    it('should return null if user email does not exist in DB', async () => {
-      mockDrizzle.limit.mockResolvedValueOnce([]) // No user returned
-
-      const result = await service.validateUser('unknown@user.com', 'password123')
-      expect(result).toBeNull()
+    it('returns the user when the password matches', async () => {
+      m.queue([{ id: 'u1', email: 'a@b.com', passwordHash: 'hash' }])
+      mockedBcrypt.compare.mockResolvedValueOnce(true as never)
+      await expect(service.validateUser('a@b.com', 'pw')).resolves.toMatchObject({ id: 'u1' })
+      expect(mockedBcrypt.compare).toHaveBeenCalledWith('pw', 'hash')
     })
 
-    it('should return null if password compare fails', async () => {
-      mockDrizzle.limit.mockResolvedValueOnce([
-        { id: 'user-id', email: 'test@user.com', passwordHash: 'hashed-pwd' },
-      ])
-      mockedBcrypt.compare.mockImplementationOnce(() => Promise.resolve(false)) // pwd mismatch
-
-      const result = await service.validateUser('test@user.com', 'wrongpassword')
-      expect(result).toBeNull()
+    it('returns null when no user exists', async () => {
+      m.queue([])
+      await expect(service.validateUser('x@y.com', 'pw')).resolves.toBeNull()
     })
 
-    it('should return user record if password matches successfully', async () => {
-      const userRecord = {
-        id: 'user-id',
-        email: 'test@user.com',
-        passwordHash: 'hashed-pwd',
-        name: 'Test User',
-      }
-      mockDrizzle.limit.mockResolvedValueOnce([userRecord])
-      mockedBcrypt.compare.mockImplementationOnce(() => Promise.resolve(true)) // correct pwd
+    it('returns null when the user has no password hash', async () => {
+      m.queue([{ id: 'u1', passwordHash: null }])
+      await expect(service.validateUser('a@b.com', 'pw')).resolves.toBeNull()
+      expect(mockedBcrypt.compare).not.toHaveBeenCalled()
+    })
 
-      const result = await service.validateUser('test@user.com', 'correctpassword')
-      expect(result).not.toBeNull()
-      expect(result?.id).toBe(userRecord.id)
+    it('returns null when the password is wrong', async () => {
+      m.queue([{ id: 'u1', passwordHash: 'hash' }])
+      mockedBcrypt.compare.mockResolvedValueOnce(false as never)
+      await expect(service.validateUser('a@b.com', 'bad')).resolves.toBeNull()
     })
   })
 
-  describe('login', () => {
-    it('should sign jwt payload and return clean LoginResponse object', async () => {
-      const result = await service.login('user-id', 'test@user.com', 'Test User')
+  it('login signs a JWT with sub and email', async () => {
+    await expect(service.login('u1', 'a@b.com', 'Kaif')).resolves.toEqual({
+      accessToken: 'signed-token',
+      user: { id: 'u1', email: 'a@b.com', name: 'Kaif' },
+    })
+    expect(jwt.sign).toHaveBeenCalledWith({ sub: 'u1', email: 'a@b.com' })
+  })
 
-      expect(result.accessToken).toBe('mock-jwt-token-string')
-      expect(result.user.id).toBe('user-id')
-      expect(result.user.email).toBe('test@user.com')
-      expect(mockJwtService.sign).toHaveBeenCalledWith({
-        sub: 'user-id',
-        email: 'test@user.com',
+  describe('findUserById', () => {
+    it('returns the user', async () => {
+      m.queue([{ id: 'u1' }])
+      await expect(service.findUserById('u1')).resolves.toEqual({ id: 'u1' })
+    })
+    it('returns null when missing', async () => {
+      m.queue([])
+      await expect(service.findUserById('nope')).resolves.toBeNull()
+    })
+  })
+
+  describe('createInitialUser', () => {
+    it('hashes the password, creates the user and default preferences', async () => {
+      mockedBcrypt.hash.mockResolvedValueOnce('hashed' as never)
+      m.queue([{ id: 'u1', email: 'a@b.com', name: 'Kaif' }], [])
+      await expect(service.createInitialUser('a@b.com', 'pw', 'Kaif')).resolves.toMatchObject({
+        id: 'u1',
       })
+      expect(mockedBcrypt.hash).toHaveBeenCalledWith('pw', 12)
+      expect(m.calls('values')[0]).toEqual([
+        { email: 'a@b.com', passwordHash: 'hashed', name: 'Kaif' },
+      ])
+      expect(m.calls('values')[1]).toEqual([{ userId: 'u1' }])
+    })
+
+    it('throws when the insert returns nothing', async () => {
+      mockedBcrypt.hash.mockResolvedValueOnce('hashed' as never)
+      m.queue([])
+      await expect(service.createInitialUser('a@b.com', 'pw', 'Kaif')).rejects.toBeInstanceOf(
+        UnauthorizedException,
+      )
     })
   })
 })

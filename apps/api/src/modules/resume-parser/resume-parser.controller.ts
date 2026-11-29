@@ -19,6 +19,19 @@ import { UpdateProfileDto } from './dto/update-profile.dto'
 
 const MAX_RESUME_BYTES = 5 * 1024 * 1024
 
+/** Multer file filter: accept PDFs only. */
+export function pdfOnlyFileFilter(
+  _req: unknown,
+  file: { mimetype: string },
+  cb: (error: Error | null, accept: boolean) => void,
+) {
+  if (file.mimetype !== 'application/pdf') {
+    cb(new BadRequestException('Only PDF resumes are supported'), false)
+    return
+  }
+  cb(null, true)
+}
+
 @UseGuards(JwtAuthGuard)
 @Controller()
 export class ResumeParserController {
@@ -33,13 +46,7 @@ export class ResumeParserController {
   @UseInterceptors(
     FileInterceptor('file', {
       limits: { fileSize: MAX_RESUME_BYTES, files: 1 },
-      fileFilter: (_req, file, cb) => {
-        if (file.mimetype !== 'application/pdf') {
-          cb(new BadRequestException('Only PDF resumes are supported'), false)
-          return
-        }
-        cb(null, true)
-      },
+      fileFilter: pdfOnlyFileFilter,
     }),
   )
   async upload(@Request() req: any, @UploadedFile() file?: Express.Multer.File) {

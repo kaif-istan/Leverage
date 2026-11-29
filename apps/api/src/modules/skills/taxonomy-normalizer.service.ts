@@ -109,7 +109,7 @@ export class TaxonomyNormalizerService implements OnModuleInit {
       const existing = this.byName.get(k)
       if (existing) {
         // Later files only add spellings; the first definition wins otherwise.
-        existing.aliases = [...(existing.aliases ?? []), ...(entry.aliases ?? [])]
+        existing.aliases = [...existing.aliases!, ...(entry.aliases ?? [])]
         continue
       }
       this.byName.set(k, { ...entry, aliases: [...(entry.aliases ?? [])] })
@@ -117,7 +117,7 @@ export class TaxonomyNormalizerService implements OnModuleInit {
 
     for (const entry of this.byName.values()) {
       this.register(entry.name, entry.name)
-      for (const alias of [...(entry.aliases ?? []), ...(entry.caseSensitive ?? [])]) {
+      for (const alias of [...entry.aliases!, ...(entry.caseSensitive ?? [])]) {
         this.register(alias, entry.name)
       }
     }

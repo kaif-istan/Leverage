@@ -7,18 +7,34 @@ const config: Config = {
   transform: {
     '^.+\\.(t|j)s$': 'ts-jest',
   },
-  collectCoverageFrom: ['**/*.(t|j)s'],
+  // Everything with logic is measured. Excluded: bootstrap (main.ts), Nest module
+  // wiring (*.module.ts), env config factories, the Drizzle schema declaration,
+  // standalone DB scripts and migrations, and test helpers.
+  collectCoverageFrom: [
+    '**/*.(t|j)s',
+    '!main.ts',
+    '!**/*.module.ts',
+    '!config/**',
+    '!database/schema.ts',
+    '!database/migrate.ts',
+    '!database/seed.ts',
+    '!database/migrations/**',
+    '!test-utils/**',
+    '!**/*.spec.ts',
+    '!**/*.d.ts',
+  ],
   coverageDirectory: '../coverage',
   testEnvironment: 'node',
   moduleNameMapper: {
     '^@job-hunter/shared$': '<rootDir>/../../../packages/shared/src/index.ts',
   },
   coverageThreshold: {
+    // Every measured file must be fully covered. Add tests with every change.
     global: {
-      statements: 80,
-      branches: 75,
-      functions: 80,
-      lines: 80,
+      statements: 100,
+      branches: 100,
+      functions: 100,
+      lines: 100,
     },
   },
 }

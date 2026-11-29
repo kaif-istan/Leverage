@@ -79,3 +79,35 @@ describe('TaxonomyNormalizerService combined and suffixed skills', () => {
     expect(n.normalize(['CI/CD', 'shadcn/ui'])).toEqual(['CI/CD', 'shadcn/ui'])
   })
 })
+
+describe('TaxonomyNormalizerService merging and implications', () => {
+  it('merges aliases from duplicate entries, keeping the first definition', () => {
+    const n = new TaxonomyNormalizerService()
+    n.load([
+      { name: 'React', category: 'frontend' },
+      { name: 'react', category: 'other', aliases: ['ReactJS 18'] },
+      { name: 'Vue', category: 'frontend', aliases: ['VueJS'] },
+      { name: 'vue' },
+      { name: '' } as any,
+    ])
+    expect(n.normalizeOne('ReactJS 18')).toBe('React')
+    expect(n.entries().find((e) => e.name === 'React')!.category).toBe('frontend')
+    expect(n.entries()).toHaveLength(2)
+  })
+
+  it('expands implied skills transitively without duplicates', () => {
+    const n = new TaxonomyNormalizerService()
+    n.load([
+      { name: 'GitHub Actions', implies: ['GitHub', 'CI/CD'] },
+      { name: 'GitHub', implies: ['Git'] },
+      { name: 'Git' },
+      { name: 'CI/CD' },
+    ])
+    expect(n.withImplied(['github actions', 'Git'])).toEqual([
+      'GitHub Actions',
+      'Git',
+      'GitHub',
+      'CI/CD',
+    ])
+  })
+})

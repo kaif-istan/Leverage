@@ -8,7 +8,17 @@ if [ $? -ne 0 ]; then
   exit 1
 fi
 
-# 2. Run incremental build check via Turborepo to ensure bundling compiles cleanly
+# 2. Full API test suite with coverage. jest.config.ts requires 100% on every
+#    measured file, so a change without tests fails here. (Related-tests-only runs
+#    can't enforce this: unrelated files would count as uncovered.)
+echo "🧪 Running full API test suite with 100% coverage gate..."
+pnpm --filter @job-hunter/api test --coverage --coverageReporters=text-summary
+if [ $? -ne 0 ]; then
+  echo "❌ Tests failed or coverage is below 100%. Add tests for your change."
+  exit 1
+fi
+
+# 3. Run incremental build check via Turborepo to ensure bundling compiles cleanly
 echo "🏗️  Running incremental build verification..."
 pnpm turbo run build
 if [ $? -ne 0 ]; then

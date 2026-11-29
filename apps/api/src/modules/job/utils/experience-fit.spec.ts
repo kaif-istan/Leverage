@@ -63,6 +63,7 @@ describe('assessExperienceFit for 2.1 years', () => {
     expect(fit('Senior Software Engineer').factor).toBe(0.4)
     expect(fit('Software Engineer 3').factor).toBe(0.6)
     expect(fit('Staff Engineer').factor).toBe(0.15)
+    expect(fit('Software Engineer', '6+ years of experience').factor).toBe(0.25)
   })
 
   it('accepts roles at or slightly above level', () => {
@@ -84,5 +85,26 @@ describe('assessExperienceFit for 2.1 years', () => {
       assessExperienceFit({ candidateYears: null, jobTitle: 'Staff Engineer', jobDescription: '' })
         .factor,
     ).toBe(1)
+  })
+})
+
+describe('experience fit edge cases', () => {
+  it('reports when neither description nor title gives a level', () => {
+    const r = assessExperienceFit({
+      candidateYears: 2,
+      jobTitle: 'Software Engineer',
+      jobDescription: null,
+    })
+    expect(r).toMatchObject({ factor: 1, requiredYears: null, source: 'unknown' })
+  })
+  it('skips absurd year counts and word numbers', () => {
+    expect(extractRequiredYears('20+ years of experience')).toBeNull()
+    expect(extractRequiredYears('five years of professional experience')?.min).toBe(5)
+  })
+  it('ignores a reversed range upper bound', () => {
+    expect(extractRequiredYears('5-3 years of experience')).toEqual({ min: 5, max: null })
+  })
+  it('handles missing title', () => {
+    expect(yearsFromTitle(undefined)).toBeNull()
   })
 })

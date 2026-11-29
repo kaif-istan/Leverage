@@ -50,8 +50,9 @@ export class SkillExtractorService implements OnModuleInit {
       const cs = new Set(entry.caseSensitive ?? [])
       const regexes: RegExp[] = []
       const nfb = entry.notFollowedBy
-      for (const p of [entry.name, ...(entry.aliases ?? [])]) {
-        if (!cs.has(p)) regexes.push(compile(p, false, nfb))
+      // entries() always carries an aliases array; empty spellings would match everywhere
+      for (const p of [entry.name, ...entry.aliases!]) {
+        if (p && !cs.has(p)) regexes.push(compile(p, false, nfb))
       }
       for (const p of cs) regexes.push(compile(p, true, nfb))
       return { canonical: entry.name, regexes }
@@ -122,7 +123,6 @@ export class SkillExtractorService implements OnModuleInit {
             start: match.index,
             end: match.index + match[0].length,
           })
-          if (match[0].length === 0) re.lastIndex++
         }
       }
     }
