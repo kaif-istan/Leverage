@@ -219,6 +219,12 @@ describe('judgeResume', () => {
       detail: 'Removed 1 sentence crediting work to the wrong employer.',
     })
     expect(cut.ready).toBe(false)
+    // cutting sentences about missing skills leaves an honest letter: a warning
+    const noted = judgeResume(
+      input({ coverNotes: ["Removed sentences claiming skills you don't have (Kafka)."] }),
+    )
+    expect(check(noted, 'cover')).toMatchObject({ status: 'warn' })
+    expect(noted.ready).toBe(true)
     expect(check(judgeResume(input({ coverLetterText: ' ' })), 'cover')).toMatchObject({
       status: 'warn',
       detail: 'No cover letter was written',

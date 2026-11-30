@@ -3,7 +3,7 @@
  * API, so one client covers OpenAI, Groq, Gemini, OpenRouter and xAI.
  *
  * A provider chain is written "kind:model" and comma-separated, tried in order:
- *   LLM_PROVIDERS=groq:openai/gpt-oss-120b,gemini:gemini-3.6-flash,ollama:qwen2.5:7b
+ *   LLM_PROVIDERS=groq:openai/gpt-oss-120b,gemini:gemini-3.1-flash-lite,ollama:qwen2.5:7b
  */
 
 export type HostedKind = 'openai' | 'groq' | 'gemini' | 'openrouter' | 'xai'

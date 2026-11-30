@@ -36,7 +36,8 @@ export interface ProviderStatus {
   reason?: string
 }
 
-const HOSTED_TIMEOUT_MS = 120_000
+/** Hosted models answer in seconds; a hung one should fall through to the next provider quickly */
+const HOSTED_TIMEOUT_MS = 60_000
 const MAX_RETRY_AFTER_S = 20
 
 /**
@@ -240,7 +241,8 @@ export class LlmClientService {
         if (err instanceof UnprocessableEntityException) throw err
         const axiosErr = err as AxiosError<any>
         const status = axiosErr.response?.status
-        const retryable = status === undefined || status === 429 || status >= 500
+        const timedOut = axiosErr.code === 'ECONNABORTED' || /timeout/i.test(axiosErr.message)
+        const retryable = !timedOut && (status === undefined || status === 429 || status >= 500)
         if (!retryable || attempt >= attempts) {
           const body = axiosErr.response?.data
           const apiMessage: string =
@@ -279,7 +281,9 @@ export function describeHostedFailure(
 ): string {
   if (status === 401 || status === 403)
     return `${label} rejected the API key. Check ${keyEnv} in .env and restart the API.`
-  if (status === 429 && /quota|billing|credit/i.test(apiMessage))
+  if (status === 429 && /per minute|TPM|RPM/i.test(apiMessage))
+    return `${label} rate limit hit. Wait a minute and retry.`
+  if (status === 429 && /quota|billing|credit|per day|TPD|RPD/i.test(apiMessage))
     return `${label} quota or credits are used up: ${apiMessage}`
   if (status === 429) return `${label} rate limit hit. Wait a minute and retry.`
   if (status === 404 || (status === 400 && /model/i.test(apiMessage)))

@@ -26,7 +26,10 @@ const UNICODE: Array<[RegExp, string]> = [
   [/≤/g, '$\\leq$'],
   [/×/g, '$\\times$'],
   [/•/g, '\\textbullet{}'],
-  [/\u00a0/g, ' '],
+  // Hyphens and spaces some models emit (non-breaking hyphen, narrow no-break space…)
+  [/[\u2010\u2011\u2012\u2043]/g, '-'],
+  [/[\u00a0\u2007\u2009\u200a\u202f]/g, ' '],
+  [/[\u200b\u200c\u200d\ufeff]/g, ''],
 ]
 
 /** Plain text → LaTeX that pdflatex renders as exactly that text. */

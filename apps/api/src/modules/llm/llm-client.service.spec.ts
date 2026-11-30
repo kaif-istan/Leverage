@@ -147,7 +147,7 @@ describe('LlmClientService', () => {
         'sys\n\nReturn only JSON that matches this JSON schema:\n{"type":"object"}',
       )
       expect(body.messages[1]).toEqual({ role: 'user', content: 'hi' })
-      expect(opts).toEqual({ headers: { Authorization: 'Bearer gsk-test' }, timeout: 120000 })
+      expect(opts).toEqual({ headers: { Authorization: 'Bearer gsk-test' }, timeout: 60000 })
     })
 
     it('identifies itself to OpenRouter and strips code fences from replies', async () => {
@@ -197,6 +197,18 @@ describe('LlmClientService', () => {
       await expect(make(groq).generateJson(req())).rejects.toThrow('Groq failed (400): plain')
       mockedAxios.post.mockRejectedValue(axiosError({ message: 'ENOTFOUND' }))
       await expect(make(groq).generateJson(req())).rejects.toThrow('Could not reach Groq')
+    })
+
+    it('does not retry a timed-out request', async () => {
+      mockedAxios.post.mockRejectedValue(
+        axiosError({ code: 'ECONNABORTED', message: 'timeout of 60000ms exceeded' }),
+      )
+      await expect(make(groq).generateJson(req())).rejects.toThrow('Could not reach Groq')
+      expect(mockedAxios.post).toHaveBeenCalledTimes(1)
+      mockedAxios.post.mockReset()
+      mockedAxios.post.mockRejectedValue(axiosError({ message: 'timeout exceeded' }))
+      await expect(make(groq).generateJson(req())).rejects.toThrow('Could not reach Groq')
+      expect(mockedAxios.post).toHaveBeenCalledTimes(1)
     })
   })
 
@@ -269,6 +281,12 @@ describe('LlmClientService', () => {
     [403, 'x', 'Groq rejected the API key'],
     [429, 'You exceeded your quota', 'Groq quota or credits are used up: You exceeded your quota'],
     [429, 'slow down', 'Groq rate limit hit'],
+    [
+      429,
+      'Rate limit reached on tokens per minute (TPM). Need more credits? Upgrade',
+      'Groq rate limit hit',
+    ],
+    [429, 'Rate limit reached on tokens per day (TPD)', 'Groq quota or credits are used up'],
     [404, 'nope', 'Groq model "m" is not available: nope'],
     [400, 'invalid model', 'Groq model "m" is not available'],
     [undefined, 'ENOTFOUND', 'Could not reach Groq'],

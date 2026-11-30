@@ -263,7 +263,7 @@ export class TailorService {
     const model = best.model
     const stats: TailorStats = {
       rejectedBullets: g.rejectedBullets,
-      coverCuts: g.coverIssues.length,
+      coverCuts: g.coverIssues.length + g.coverNotes.length,
     }
     const fileStem = stem(profile.name || 'Resume', companyName)
     const content = {
@@ -475,6 +475,7 @@ export class TailorService {
       rewrittenSummary: guarded.summary,
       coverLetterText: guarded.coverParagraphs.join('\n'),
       coverIssues: guarded.coverIssues,
+      coverNotes: guarded.coverNotes,
       knownSkills: plan.knownSkills,
       mentions: this.mentions,
     })

@@ -1,4 +1,5 @@
 import {
+  changesScope,
   extractNumbers,
   guardTailorOutput,
   mentionsSkill,
@@ -79,6 +80,21 @@ describe('helpers', () => {
         { name: 'Web', terms: ['Web'] },
       ]),
     ).toEqual([])
+  })
+
+  it('catches rewrites that change the scope of the work or the role', () => {
+    const arch = 'Architected an event-driven messaging engine with NestJS.'
+    expect(changesScope(arch, 'Built a prototype messaging engine with NestJS.')).toBe(true)
+    expect(changesScope(arch, 'Led the event-driven messaging engine with NestJS.')).toBe(true)
+    expect(changesScope(arch, 'Designed an event-driven NestJS messaging engine.')).toBe(false)
+    // words the original already uses may stay
+    expect(changesScope('Led a team of 3 on the API.', 'Led a 3-person team on the API.')).toBe(
+      false,
+    )
+    // shared work stays shared
+    expect(changesScope('Co-architected a RAG system.', 'Developed a RAG system.')).toBe(true)
+    expect(changesScope('Co-architected a RAG system.', 'Co-designed a RAG system.')).toBe(false)
+    expect(changesScope('', '')).toBe(false)
   })
 
   it('matches whole skills, including symbols', () => {
@@ -247,9 +263,10 @@ describe('guardTailorOutput: cover letter and keywords', () => {
       ),
     )
     expect(r.coverParagraphs).toEqual(['I build NestJS services. Happy to talk?'])
-    expect(r.coverIssues).toEqual([
+    expect(r.coverNotes).toEqual([
       "Removed sentences claiming skills you don't have (Kubernetes, C++).",
     ])
+    expect(r.coverIssues).toEqual([])
     expect(r.warnings).toEqual([])
   })
 

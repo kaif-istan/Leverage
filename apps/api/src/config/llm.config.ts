@@ -4,7 +4,7 @@ import { registerAs } from '@nestjs/config'
  * Which LLMs parse resumes and tailor applications.
  *
  * LLM_PROVIDERS is an ordered fallback chain of kind:model entries, e.g.
- *   groq:openai/gpt-oss-120b,gemini:gemini-3.6-flash,ollama:qwen2.5:7b
+ *   groq:openai/gpt-oss-120b,gemini:gemini-3.1-flash-lite,ollama:qwen2.5:7b
  * Kinds: ollama (local), openai, groq, gemini, openrouter, xai. Hosted kinds
  * read their key from OPENAI_API_KEY, GROQ_API_KEY, GEMINI_API_KEY,
  * OPENROUTER_API_KEY or XAI_API_KEY. Unset: LLM_PROVIDER picks ollama or openai.

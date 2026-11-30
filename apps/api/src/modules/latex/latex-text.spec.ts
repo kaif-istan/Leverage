@@ -6,6 +6,9 @@ describe('escapeLatex', () => {
       '50\\% \\& \\$5 \\#1 a\\_b \\{x\\} \\textasciitilde{} \\textasciicircum{} \\textbackslash{}',
     )
   })
+  it('turns look-alike hyphens and spaces into plain ones', () => {
+    expect(escapeLatex('NestJS\u2011driven in 200\u202fms\u200b')).toBe('NestJS-driven in 200 ms')
+  })
   it('maps common unicode and drops what pdflatex cannot typeset', () => {
     expect(escapeLatex('“Hi” it’s 2–3 — ok… → ≥ ≤ × •\u00a0é 🚀 中')).toBe(
       `"Hi" it's 2--3 --- ok\\ldots{} $\\rightarrow$ $\\geq$ $\\leq$ $\\times$ \\textbullet{} é`,

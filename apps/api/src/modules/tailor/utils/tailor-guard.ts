@@ -37,8 +37,10 @@ export interface GuardResult {
   coverParagraphs: string[]
   keywordsUsed: string[]
   warnings: string[]
-  /** What had to be cut from the cover letter (the judge fails the letter if any) */
+  /** Sentences cut for crediting the wrong employer (the judge fails the letter) */
   coverIssues: string[]
+  /** Sentences cut for mentioning skills the candidate lacks (honest afterwards; a warning) */
+  coverNotes: string[]
   /** Suggested bullet rewrites refused for honesty */
   rejectedBullets: number
 }
@@ -101,6 +103,49 @@ const dropsNames = (original: string, rewritten: string) =>
   namedTerms(original).some((t) => !rewritten.includes(t))
 
 /**
+ * Words that change what the work was or the candidate's role in it. A rewrite
+ * may keep them but never introduce them: "architected" must not become
+ * "led" (inflation) or "built a prototype" (a production system recast to
+ * mirror a posting).
+ */
+export const SCOPE_WORDS = [
+  'prototype',
+  'prototyped',
+  'prototyping',
+  'poc',
+  'proof-of-concept',
+  'mvp',
+  'led',
+  'lead',
+  'leading',
+  'managed',
+  'manager',
+  'managing',
+  'mentored',
+  'mentoring',
+  'owned',
+  'headed',
+  'directed',
+  'founded',
+  'sole',
+  'solely',
+  'single-handedly',
+  'independently',
+  'team',
+]
+
+const lowerWords = (s: string) => s.toLowerCase().match(/[a-z][a-z-]*/g) ?? []
+
+/** Scope words the rewrite adds, or a "co-" (shared work) it drops. */
+export function changesScope(original: string, rewritten: string): boolean {
+  const before = new Set(lowerWords(original))
+  const after = lowerWords(rewritten)
+  if (after.some((w) => SCOPE_WORDS.includes(w) && !before.has(w))) return true
+  const shared = [...before].some((w) => w.startsWith('co-'))
+  return shared && !after.some((w) => w.startsWith('co-'))
+}
+
+/**
  * Keeps only what the candidate can stand behind: a rewritten bullet must
  * target a real bullet, add no numbers, claim no missing skill, bring in no
  * tool its original doesn't mention, and keep every name the original has.
@@ -130,7 +175,8 @@ export function guardTailorOutput(input: GuardInput): GuardResult {
       addsNumbers(b.rewritten, extractNumbers(source.text)) ||
       claims(b.rewritten, source.text) ||
       introduced(source.text, b.rewritten).length > 0 ||
-      dropsNames(source.text, b.rewritten)
+      dropsNames(source.text, b.rewritten) ||
+      changesScope(source.text, b.rewritten)
     ) {
       rejected++
       continue
@@ -183,8 +229,9 @@ export function guardTailorOutput(input: GuardInput): GuardResult {
     )
     .filter((para) => para.length > 0)
   const coverIssues: string[] = []
+  const coverNotes: string[] = []
   if (removed.size) {
-    coverIssues.push(
+    coverNotes.push(
       `Removed sentences claiming skills you don't have (${[...removed].join(', ')}).`,
     )
   }
@@ -222,6 +269,7 @@ export function guardTailorOutput(input: GuardInput): GuardResult {
     keywordsUsed,
     warnings,
     coverIssues,
+    coverNotes,
     rejectedBullets: rejected,
   }
 }

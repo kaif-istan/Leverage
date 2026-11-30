@@ -40,8 +40,10 @@ export interface JudgeInput {
   rewrittenSummary: string | null
   /** The generated cover letter, held to the same honesty rules */
   coverLetterText: string
-  /** Sentences the guard had to cut from the cover letter */
+  /** Sentences cut for crediting the wrong employer */
   coverIssues: string[]
+  /** Sentences cut for mentioning skills the candidate lacks */
+  coverNotes?: string[]
   /** Skills the candidate has, used to spot vague bullets */
   knownSkills: string[]
   mentions: Mentions
@@ -334,26 +336,28 @@ export function judgeResume(input: JudgeInput): Verdict {
   checks.push(
     input.coverIssues.length
       ? { id: 'cover', label: 'Cover letter', status: 'fail', detail: input.coverIssues.join(' ') }
-      : !cover.trim()
-        ? {
-            id: 'cover',
-            label: 'Cover letter',
-            status: 'warn',
-            detail: 'No cover letter was written',
-          }
-        : titleCredit(input.job.title, cover) < COVER_TITLE_MIN
+      : input.coverNotes?.length
+        ? { id: 'cover', label: 'Cover letter', status: 'warn', detail: input.coverNotes.join(' ') }
+        : !cover.trim()
           ? {
               id: 'cover',
               label: 'Cover letter',
               status: 'warn',
-              detail: `Doesn't clearly name the role "${input.job.title.trim()}"`,
+              detail: 'No cover letter was written',
             }
-          : {
-              id: 'cover',
-              label: 'Cover letter',
-              status: 'pass',
-              detail: 'Names the role and claims only your own work',
-            },
+          : titleCredit(input.job.title, cover) < COVER_TITLE_MIN
+            ? {
+                id: 'cover',
+                label: 'Cover letter',
+                status: 'warn',
+                detail: `Doesn't clearly name the role "${input.job.title.trim()}"`,
+              }
+            : {
+                id: 'cover',
+                label: 'Cover letter',
+                status: 'pass',
+                detail: 'Names the role and claims only your own work',
+              },
   )
 
   // 4. Slop

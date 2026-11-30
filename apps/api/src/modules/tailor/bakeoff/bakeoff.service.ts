@@ -7,7 +7,7 @@ import { renderReport, summarize, type BakeoffRow, type BakeoffSummary } from '.
 
 /** Free or near-free candidates; ones without an API key are skipped. */
 export const DEFAULT_CANDIDATES =
-  'ollama:qwen2.5:7b,groq:openai/gpt-oss-120b,groq:llama-3.3-70b-versatile,gemini:gemini-flash-latest,openrouter:google/gemma-4-31b-it:free,xai:grok-4.3'
+  'ollama:qwen2.5:7b,groq:openai/gpt-oss-120b,gemini:gemini-3.1-flash-lite,openrouter:google/gemma-4-31b-it:free,xai:grok-4.3'
 
 export const DEFAULT_JOBS = 6
 
