@@ -662,6 +662,32 @@ export const latexTemplates = pgTable(
   (t) => [uniqueIndex('latex_templates_user_kind_idx').on(t.userId, t.kind)],
 )
 
+/** Closed-beta sign-up: each code admits one account */
+export const inviteCodes = pgTable('invite_codes', {
+  code: text('code').primaryKey(),
+  note: text('note'),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  usedBy: uuid('used_by').references(() => users.id, { onDelete: 'set null' }),
+  usedAt: timestamp('used_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+export const usageKindEnum = pgEnum('usage_kind', ['tailor', 'resume_upload'])
+
+/** One row per metered action, for per-user daily caps on paid/shared LLM quota */
+export const usageEvents = pgTable(
+  'usage_events',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    kind: usageKindEnum('kind').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('usage_events_user_kind_idx').on(t.userId, t.kind, t.createdAt)],
+)
+
 export const recruiterContacts = pgTable(
   'recruiter_contacts',
   {

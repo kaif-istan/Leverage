@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common'
 import { IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator'
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard'
+import { AdminGuard } from '../../access/admin.guard'
 import { LlmClientService } from '../../llm/llm-client.service'
 import { BakeoffService } from './bakeoff.service'
 
@@ -42,6 +43,7 @@ export class BakeoffController {
   }
 
   /** POST /llm/bakeoff: compares providers on your top jobs, in the background */
+  @UseGuards(AdminGuard)
   @Post('bakeoff')
   @HttpCode(HttpStatus.ACCEPTED)
   start(@Request() req: any, @Body() body: StartBakeoffDto) {
@@ -49,6 +51,7 @@ export class BakeoffController {
   }
 
   /** GET /llm/bakeoff: progress, then the summary and a markdown report */
+  @UseGuards(AdminGuard)
   @Get('bakeoff')
   status() {
     return this.bakeoff.status()

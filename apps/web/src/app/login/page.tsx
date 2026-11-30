@@ -1,9 +1,9 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { Zap, ShieldAlert, Sparkles, User, Mail, Lock } from 'lucide-react'
+import { Zap, ShieldAlert, Sparkles, User, Mail, Lock, Ticket } from 'lucide-react'
 import api from '@/lib/api'
 
 export default function LoginPage() {
@@ -14,6 +14,15 @@ export default function LoginPage() {
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [inviteCode, setInviteCode] = useState('')
+  const [signupMode, setSignupMode] = useState<'open' | 'invite' | 'closed'>('invite')
+
+  useEffect(() => {
+    api
+      .get('/auth/signup')
+      .then((res: any) => res?.mode && setSignupMode(res.mode))
+      .catch(() => undefined)
+  }, [])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -22,7 +31,12 @@ export default function LoginPage() {
 
     try {
       if (isRegister) {
-        const response: any = await api.post('/auth/register', { email, password, name })
+        const response: any = await api.post('/auth/register', {
+          email,
+          password,
+          name,
+          ...(inviteCode.trim() ? { inviteCode: inviteCode.trim() } : {}),
+        })
         localStorage.setItem('token', response.accessToken)
         localStorage.setItem('user', JSON.stringify(response.user))
       } else {
@@ -123,6 +137,32 @@ export default function LoginPage() {
                 />
               </div>
             </div>
+
+            {isRegister && signupMode === 'invite' && (
+              <div className="flex flex-col gap-2">
+                <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                  Invite Code
+                </label>
+                <div className="relative">
+                  <Ticket className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-500" />
+                  <input
+                    type="text"
+                    value={inviteCode}
+                    onChange={(e) => setInviteCode(e.target.value)}
+                    placeholder="ABCD-EFGH"
+                    autoComplete="off"
+                    className="w-full bg-slate-900/60 border border-white/10 rounded-xl py-3 px-11 text-sm placeholder-slate-500 focus:outline-none focus:border-primary transition-colors text-white uppercase tracking-widest"
+                  />
+                </div>
+                <p className="text-xs text-slate-500">
+                  Leverage is in a closed beta. Ask the owner for a code.
+                </p>
+              </div>
+            )}
+
+            {isRegister && signupMode === 'closed' && (
+              <p className="text-xs text-slate-400">Sign-ups are closed right now.</p>
+            )}
 
             <button
               type="submit"

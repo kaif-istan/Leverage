@@ -1,10 +1,12 @@
 import { Controller, Post, Param, Query, UseGuards, HttpCode, HttpStatus } from '@nestjs/common'
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard'
+import { AdminGuard } from '../access/admin.guard'
 import { ScraperOrchestrator } from './services/scraper-orchestrator.service'
 import { IngestionService } from './services/ingestion.service'
 
+/** Crawls are shared by every user, so only the admin can start them */
 @Controller('jobs')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, AdminGuard)
 export class JobDiscoveryController {
   constructor(
     private readonly scraperOrchestrator: ScraperOrchestrator,

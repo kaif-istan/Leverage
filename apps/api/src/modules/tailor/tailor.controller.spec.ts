@@ -11,8 +11,9 @@ describe('TailorController', () => {
       filename: 'Md_Kaif_Resume_GitLab.pdf',
     }),
   }
-  const controller = new TailorController(svc as any)
-  const req = { user: { id: 'u1' } }
+  const usage = { meter: jest.fn((_u: unknown, _k: string, run: () => Promise<unknown>) => run()) }
+  const controller = new TailorController(svc as any, usage as any)
+  const req = { user: { id: 'u1', email: 'a@b.com' } }
 
   it('returns the latest tailoring wrapped', async () => {
     await expect(controller.latest(req, 'j1')).resolves.toEqual({ tailoring: null })
@@ -22,6 +23,7 @@ describe('TailorController', () => {
   it('generates a new tailoring', async () => {
     await expect(controller.tailor(req, 'j1')).resolves.toEqual({ tailoring: { id: 'tv1' } })
     expect(svc.tailor).toHaveBeenCalledWith('u1', 'j1')
+    expect(usage.meter).toHaveBeenCalledWith(req.user, 'tailor', expect.any(Function))
   })
 
   it('streams a generated file with its name and type', async () => {

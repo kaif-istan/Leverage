@@ -15,6 +15,7 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express'
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard'
 import { ResumeParserService } from './services/resume-parser.service'
+import { UsageService } from '../access/usage.service'
 import { UpdateProfileDto } from './dto/update-profile.dto'
 
 const MAX_RESUME_BYTES = 5 * 1024 * 1024
@@ -35,7 +36,10 @@ export function pdfOnlyFileFilter(
 @UseGuards(JwtAuthGuard)
 @Controller()
 export class ResumeParserController {
-  constructor(private readonly resumeParser: ResumeParserService) {}
+  constructor(
+    private readonly resumeParser: ResumeParserService,
+    private readonly usage: UsageService,
+  ) {}
 
   /**
    * POST /resumes/upload (multipart, field "file")
@@ -51,7 +55,9 @@ export class ResumeParserController {
   )
   async upload(@Request() req: any, @UploadedFile() file?: Express.Multer.File) {
     if (!file) throw new BadRequestException('No file uploaded (expected multipart field "file")')
-    return this.resumeParser.uploadResume(req.user.id, file)
+    return this.usage.meter(req.user, 'resume_upload', () =>
+      this.resumeParser.uploadResume(req.user.id, file),
+    )
   }
 
   /** GET /resumes — upload history, newest first */

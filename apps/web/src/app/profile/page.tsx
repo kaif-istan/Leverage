@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import api from '@/lib/api'
 import LatexTemplatesCard from '@/components/latex-templates-card'
+import BetaAccessCard from '@/components/beta-access-card'
 
 interface WorkHistoryItem {
   company: string
@@ -451,6 +452,8 @@ export default function ProfilePage() {
         )}
 
         <LatexTemplatesCard />
+
+        <BetaAccessCard />
 
         {resumes.length > 0 && (
           <section className="glass-card rounded-2xl border border-white/5 p-6">

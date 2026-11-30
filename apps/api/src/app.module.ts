@@ -6,6 +6,7 @@ import { ScheduleModule } from '@nestjs/schedule'
 import { BullModule } from '@nestjs/bullmq'
 import { ConfigService } from '@nestjs/config'
 import { DatabaseModule } from './database/database.module'
+import { AccessModule } from './modules/access/access.module'
 import { AuthModule } from './modules/auth/auth.module'
 import { HealthModule } from './modules/health/health.module'
 import { CompanyDiscoveryModule } from './modules/company-discovery/company-discovery.module'
@@ -20,13 +21,22 @@ import redisConfig from './config/redis.config'
 import openaiConfig from './config/openai.config'
 import ollamaConfig from './config/ollama.config'
 import llmConfig from './config/llm.config'
+import accessConfig from './config/access.config'
 
 @Module({
   imports: [
     // Config
     ConfigModule.forRoot({
       isGlobal: true,
-      load: [appConfig, databaseConfig, redisConfig, openaiConfig, ollamaConfig, llmConfig],
+      load: [
+        appConfig,
+        databaseConfig,
+        redisConfig,
+        openaiConfig,
+        ollamaConfig,
+        llmConfig,
+        accessConfig,
+      ],
       envFilePath: [
         path.resolve(__dirname, '../../../.env.local'),
         path.resolve(__dirname, '../../../.env'),
@@ -71,6 +81,7 @@ import llmConfig from './config/llm.config'
 
     // Core modules
     DatabaseModule,
+    AccessModule,
     AuthModule,
     HealthModule,
     CompanyDiscoveryModule,

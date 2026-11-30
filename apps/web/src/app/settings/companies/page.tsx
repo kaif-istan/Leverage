@@ -23,10 +23,13 @@ export default function CompaniesSettingsPage() {
   const [probing, setProbing] = useState(false)
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
   const [scrapingMap, setScrapingMap] = useState<Record<string, boolean>>({})
+  const [isAdmin, setIsAdmin] = useState(false)
 
   const fetchStatsAndCompanies = async () => {
     setLoading(true)
     try {
+      const me: any = await api.get('/auth/me')
+      setIsAdmin(Boolean(me?.isAdmin))
       const compData: any = await api.get('/companies')
       const statsData: any = await api.get('/companies/stats')
       setCompanies(compData || [])
@@ -157,88 +160,90 @@ export default function CompaniesSettingsPage() {
 
       {/* Dashboard layout */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-6 md:px-12 py-10 flex flex-col lg:flex-row gap-8">
-        {/* Left column: Add Monitored / Trigger Crawlers */}
-        <div className="flex-1 lg:max-w-md flex flex-col gap-6">
-          <div className="glass p-6 rounded-2xl border border-white/5 flex flex-col gap-4">
-            <h2 className="text-xl font-bold font-display text-white">Add Monitored Company</h2>
-            <p className="text-slate-400 text-xs leading-relaxed">
-              Input any tech company. Our verification service will probe Greenhouse, Lever, and
-              Ashby endpoints in real-time, register their slugs, and pull their job postings.
-            </p>
+        {/* Left column: Add Monitored / Trigger Crawlers (admin only: crawls are shared) */}
+        {isAdmin && (
+          <div className="flex-1 lg:max-w-md flex flex-col gap-6">
+            <div className="glass p-6 rounded-2xl border border-white/5 flex flex-col gap-4">
+              <h2 className="text-xl font-bold font-display text-white">Add Monitored Company</h2>
+              <p className="text-slate-400 text-xs leading-relaxed">
+                Input any tech company. Our verification service will probe Greenhouse, Lever, and
+                Ashby endpoints in real-time, register their slugs, and pull their job postings.
+              </p>
 
-            {message && (
-              <div
-                className={`p-4 rounded-xl border text-xs leading-relaxed ${
-                  message.type === 'success'
-                    ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'
-                    : 'bg-red-500/10 border-red-500/20 text-red-400'
-                }`}
-              >
-                {message.text}
+              {message && (
+                <div
+                  className={`p-4 rounded-xl border text-xs leading-relaxed ${
+                    message.type === 'success'
+                      ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'
+                      : 'bg-red-500/10 border-red-500/20 text-red-400'
+                  }`}
+                >
+                  {message.text}
+                </div>
+              )}
+
+              <form onSubmit={handleManualAdd} className="flex flex-col gap-4">
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                    Company Name
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Linear"
+                    value={newCompanyName}
+                    onChange={(e) => setNewCompanyName(e.target.value)}
+                    className="bg-slate-900 border border-white/10 rounded-xl py-3 px-4 text-sm focus:outline-none focus:border-primary text-white"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                    Website URL (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. linear.app"
+                    value={newCompanyUrl}
+                    onChange={(e) => setNewCompanyUrl(e.target.value)}
+                    className="bg-slate-900 border border-white/10 rounded-xl py-3 px-4 text-sm focus:outline-none focus:border-primary text-white"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={probing}
+                  className="bg-primary hover:bg-primary/95 text-white font-bold py-3.5 rounded-xl text-sm transition-all shadow-xl shadow-primary/20 flex items-center justify-center gap-2"
+                >
+                  {probing ? (
+                    <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                  ) : (
+                    <>
+                      <Plus className="h-4 w-4" /> Add & Probe Platform
+                    </>
+                  )}
+                </button>
+              </form>
+            </div>
+
+            {/* Trigger auto disc */}
+            <div className="glass p-6 rounded-2xl border border-white/5 flex flex-col gap-4">
+              <h2 className="text-xl font-bold font-display text-white">Platform Scan Triggers</h2>
+              <p className="text-slate-400 text-xs">
+                Manually trigger background scrapers to discover startups from public directories
+                and enqueue them for slug probing.
+              </p>
+              <div className="grid grid-cols-1 gap-4">
+                <button
+                  onClick={() => triggerDiscovery('yc')}
+                  className="bg-white/5 hover:bg-white/10 border border-white/10 text-white font-semibold py-3 px-4 rounded-xl text-xs transition-colors flex items-center justify-center gap-1.5"
+                >
+                  <RefreshCw className="h-3.5 w-3.5 text-primary" /> Sync YC algolia
+                </button>
               </div>
-            )}
-
-            <form onSubmit={handleManualAdd} className="flex flex-col gap-4">
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                  Company Name
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Linear"
-                  value={newCompanyName}
-                  onChange={(e) => setNewCompanyName(e.target.value)}
-                  className="bg-slate-900 border border-white/10 rounded-xl py-3 px-4 text-sm focus:outline-none focus:border-primary text-white"
-                />
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                  Website URL (Optional)
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. linear.app"
-                  value={newCompanyUrl}
-                  onChange={(e) => setNewCompanyUrl(e.target.value)}
-                  className="bg-slate-900 border border-white/10 rounded-xl py-3 px-4 text-sm focus:outline-none focus:border-primary text-white"
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={probing}
-                className="bg-primary hover:bg-primary/95 text-white font-bold py-3.5 rounded-xl text-sm transition-all shadow-xl shadow-primary/20 flex items-center justify-center gap-2"
-              >
-                {probing ? (
-                  <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                ) : (
-                  <>
-                    <Plus className="h-4 w-4" /> Add & Probe Platform
-                  </>
-                )}
-              </button>
-            </form>
-          </div>
-
-          {/* Trigger auto disc */}
-          <div className="glass p-6 rounded-2xl border border-white/5 flex flex-col gap-4">
-            <h2 className="text-xl font-bold font-display text-white">Platform Scan Triggers</h2>
-            <p className="text-slate-400 text-xs">
-              Manually trigger background scrapers to discover startups from public directories and
-              enqueue them for slug probing.
-            </p>
-            <div className="grid grid-cols-1 gap-4">
-              <button
-                onClick={() => triggerDiscovery('yc')}
-                className="bg-white/5 hover:bg-white/10 border border-white/10 text-white font-semibold py-3 px-4 rounded-xl text-xs transition-colors flex items-center justify-center gap-1.5"
-              >
-                <RefreshCw className="h-3.5 w-3.5 text-primary" /> Sync YC algolia
-              </button>
             </div>
           </div>
-        </div>
+        )}
 
         {/* Right column: Monitored Startups stats and list */}
         <div className="flex-1 flex flex-col gap-6">
@@ -311,16 +316,18 @@ export default function CompaniesSettingsPage() {
                       <span className="text-[10px] font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-1 rounded flex items-center gap-1">
                         <ShieldCheck className="h-3 w-3" /> Monitored
                       </span>
-                      <button
-                        onClick={() => handleScrape(c.id, c.name)}
-                        disabled={scrapingMap[c.id]}
-                        className="bg-white/5 hover:bg-primary/20 border border-white/10 hover:border-primary/30 text-slate-300 hover:text-white font-semibold py-1.5 px-3 rounded-lg text-xs transition-all flex items-center gap-1.5 disabled:opacity-50"
-                      >
-                        <RefreshCw
-                          className={`h-3 w-3 ${scrapingMap[c.id] ? 'animate-spin text-primary' : ''}`}
-                        />
-                        {scrapingMap[c.id] ? 'Syncing...' : 'Sync Jobs'}
-                      </button>
+                      {isAdmin && (
+                        <button
+                          onClick={() => handleScrape(c.id, c.name)}
+                          disabled={scrapingMap[c.id]}
+                          className="bg-white/5 hover:bg-primary/20 border border-white/10 hover:border-primary/30 text-slate-300 hover:text-white font-semibold py-1.5 px-3 rounded-lg text-xs transition-all flex items-center gap-1.5 disabled:opacity-50"
+                        >
+                          <RefreshCw
+                            className={`h-3 w-3 ${scrapingMap[c.id] ? 'animate-spin text-primary' : ''}`}
+                          />
+                          {scrapingMap[c.id] ? 'Syncing...' : 'Sync Jobs'}
+                        </button>
+                      )}
                     </div>
                   </div>
                 ))}

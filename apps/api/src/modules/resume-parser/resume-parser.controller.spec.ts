@@ -8,13 +8,15 @@ describe('ResumeParserController', () => {
     getProfile: jest.fn().mockResolvedValue({ id: 'p1' }),
     updateProfile: jest.fn().mockResolvedValue({ profile: {} }),
   }
-  const controller = new ResumeParserController(svc as any)
-  const req = { user: { id: 'u1' } }
+  const usage = { meter: jest.fn((_u: unknown, _k: string, run: () => Promise<unknown>) => run()) }
+  const controller = new ResumeParserController(svc as any, usage as any)
+  const req = { user: { id: 'u1', email: 'a@b.com' } }
 
   it('uploads a file', async () => {
     const file = { originalname: 'cv.pdf' } as any
     await controller.upload(req, file)
     expect(svc.uploadResume).toHaveBeenCalledWith('u1', file)
+    expect(usage.meter).toHaveBeenCalledWith(req.user, 'resume_upload', expect.any(Function))
   })
 
   it('rejects a request without a file', async () => {

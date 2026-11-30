@@ -9,6 +9,7 @@ import {
   Inject,
 } from '@nestjs/common'
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard'
+import { AdminGuard } from '../access/admin.guard'
 import { DRIZZLE_TOKEN, type DrizzleDB } from '../../database/database.module'
 import { companies, discoveredCompaniesQueue } from '../../database/schema'
 import { PlatformProbeService } from './services/platform-probe.service'
@@ -67,6 +68,7 @@ export class CompanyDiscoveryController {
     }
   }
 
+  @UseGuards(AdminGuard)
   @Post('probe')
   @HttpCode(HttpStatus.OK)
   async probeCompany(@Body() dto: CreateCompanyDto) {
@@ -113,6 +115,7 @@ export class CompanyDiscoveryController {
     }
   }
 
+  @UseGuards(AdminGuard)
   @Post('trigger-yc')
   @HttpCode(HttpStatus.ACCEPTED)
   async triggerYcDiscovery() {
