@@ -23,8 +23,10 @@ import {
   Heart,
   Settings,
   RefreshCw,
+  Wand2,
 } from 'lucide-react'
 import api from '@/lib/api'
+import TailorPanel from '@/components/tailor-panel'
 
 export default function JobDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const router = useRouter()
@@ -207,6 +209,13 @@ export default function JobDetailPage({ params }: { params: Promise<{ id: string
               className="bg-primary hover:bg-primary/95 text-white font-bold px-6 py-3.5 rounded-xl text-sm transition-all shadow-xl shadow-primary/20 hover:shadow-primary/30 flex items-center gap-2"
             >
               Apply on ATS Page <ExternalLink className="h-4 w-4" />
+            </a>
+
+            <a
+              href="#tailor"
+              className="bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 font-semibold px-5 py-3.5 rounded-xl text-sm transition-all flex items-center gap-2"
+            >
+              <Wand2 className="h-4 w-4 text-primary" /> Tailor for this job
             </a>
 
             <button
@@ -569,6 +578,8 @@ export default function JobDetailPage({ params }: { params: Promise<{ id: string
             </div>
           </div>
         </div>
+
+        <TailorPanel jobId={resolvedParams.id} />
 
         {/* Company intelligence panel */}
         {job.companyIntelligence && (

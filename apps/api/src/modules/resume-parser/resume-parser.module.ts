@@ -6,9 +6,10 @@ import { ResumeParserService } from './services/resume-parser.service'
 import { ResumeLlmService } from './services/resume-llm.service'
 import { SkillsModule } from '../skills/skills.module'
 import { ResumeRepository } from './repositories/resume.repository'
+import { LlmModule } from '../llm/llm.module'
 
 @Module({
-  imports: [JobDiscoveryModule, JobModule, SkillsModule],
+  imports: [JobDiscoveryModule, JobModule, SkillsModule, LlmModule],
   controllers: [ResumeParserController],
   providers: [ResumeParserService, ResumeLlmService, ResumeRepository],
   exports: [ResumeParserService],

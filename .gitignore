@@ -47,3 +47,7 @@ loki_data/
 coverage/
 
 *.tsbuildinfo
+
+# Personal resume / cover letter sources (contain contact details)
+/resume.tex
+/cover.tex

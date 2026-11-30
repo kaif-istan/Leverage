@@ -16,6 +16,7 @@ import {
   Zap,
 } from 'lucide-react'
 import api from '@/lib/api'
+import LatexTemplatesCard from '@/components/latex-templates-card'
 
 interface WorkHistoryItem {
   company: string
@@ -448,6 +449,8 @@ export default function ProfilePage() {
             </section>
           </>
         )}
+
+        <LatexTemplatesCard />
 
         {resumes.length > 0 && (
           <section className="glass-card rounded-2xl border border-white/5 p-6">

@@ -99,6 +99,18 @@ class ApiClient {
     })
   }
 
+  /** Authenticated binary download (PDFs, .tex files) with the server's file name. */
+  async download(path: string): Promise<{ blob: Blob; filename: string | null }> {
+    const response = await fetch(`${API_BASE_URL}${path}`, { headers: this.getHeaders() })
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}))
+      throw new Error(errorData.message || `Request failed with status ${response.status}`)
+    }
+    const disposition = response.headers.get('Content-Disposition') ?? ''
+    const filename = /filename="([^"]+)"/.exec(disposition)?.[1] ?? null
+    return { blob: await response.blob(), filename }
+  }
+
   async delete<T>(path: string, options?: FetchOptions): Promise<T> {
     return this.request<T>(path, { ...options, method: 'DELETE' })
   }

@@ -13,6 +13,8 @@ import { CompanyDiscoveryModule } from './modules/company-discovery/company-disc
 import { JobDiscoveryModule } from './modules/job-discovery/job-discovery.module'
 import { JobModule } from './modules/job/job.module'
 import { ResumeParserModule } from './modules/resume-parser/resume-parser.module'
+import { TailorModule } from './modules/tailor/tailor.module'
+import { TemplatesModule } from './modules/templates/templates.module'
 import appConfig from './config/app.config'
 import databaseConfig from './config/database.config'
 import redisConfig from './config/redis.config'
@@ -84,6 +86,8 @@ import llmConfig from './config/llm.config'
     JobDiscoveryModule,
     JobModule,
     ResumeParserModule,
+    TailorModule,
+    TemplatesModule,
   ],
 })
 export class AppModule {}

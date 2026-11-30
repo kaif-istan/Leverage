@@ -24,6 +24,8 @@ async function bootstrap() {
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],
+    // lets the web app read download file names
+    exposedHeaders: ['Content-Disposition'],
   })
 
   // Global pipes & filters

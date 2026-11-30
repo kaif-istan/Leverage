@@ -136,7 +136,8 @@
     "name": "React",
     "category": "frontend",
     "aliases": ["ReactJS", "React.js"],
-    "caseSensitive": ["React"]
+    "caseSensitive": ["React"],
+    "implies": ["JavaScript"]
   },
   {
     "name": "Next.js",
@@ -203,7 +204,8 @@
   {
     "name": "Tailwind CSS",
     "category": "frontend",
-    "aliases": ["Tailwind", "TailwindCSS"]
+    "aliases": ["Tailwind", "TailwindCSS"],
+    "implies": ["CSS"]
   },
   {
     "name": "Sass",

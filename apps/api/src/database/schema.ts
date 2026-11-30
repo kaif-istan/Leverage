@@ -17,6 +17,13 @@ import {
 } from 'drizzle-orm/pg-core'
 import { relations } from 'drizzle-orm'
 
+// ─── bytea custom type (generated PDFs) ──────────────────────────────────────
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({
+  dataType() {
+    return 'bytea'
+  },
+})
+
 // ─── pgvector custom type ────────────────────────────────────────────────────
 const vector = customType<{ data: number[]; driverData: string }>({
   dataType(config) {
@@ -214,6 +221,8 @@ export const ingestionStageEnum = pgEnum('ingestion_stage', [
 ])
 
 export const skillExtractionMethodEnum = pgEnum('skill_extraction_method', ['taxonomy', 'hybrid'])
+
+export const latexTemplateKindEnum = pgEnum('latex_template_kind', ['resume', 'cover_letter'])
 
 // ─── Tables ──────────────────────────────────────────────────────────────────
 
@@ -615,6 +624,7 @@ export const resumeTailoredVersions = pgTable('resume_tailored_versions', {
   addedKeywords: text('added_keywords').array().notNull().default([]),
   removedSections: text('removed_sections').array().notNull().default([]),
   atsRecommendations: jsonb('ats_recommendations').notNull().default([]),
+  contentPdf: bytea('content_pdf'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 })
@@ -630,9 +640,27 @@ export const coverLetters = pgTable('cover_letters', {
   contentMarkdown: text('content_markdown'),
   contentLatex: text('content_latex'),
   tone: coverLetterToneEnum('tone').notNull().default('formal'),
+  contentPdf: bytea('content_pdf'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 })
+
+/** The user's own LaTeX resume and cover letter, used as the base for every tailoring. */
+export const latexTemplates = pgTable(
+  'latex_templates',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    kind: latexTemplateKindEnum('kind').notNull(),
+    source: text('source').notNull(),
+    filename: text('filename'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('latex_templates_user_kind_idx').on(t.userId, t.kind)],
+)
 
 export const recruiterContacts = pgTable(
   'recruiter_contacts',
