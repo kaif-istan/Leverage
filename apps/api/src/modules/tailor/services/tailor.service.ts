@@ -7,6 +7,7 @@ import {
 import { JobService } from '../../job/services/job.service'
 import { JobRepository } from '../../job/repositories/job.repository'
 import { LlmClientService } from '../../llm/llm-client.service'
+import type { ProviderSpec } from '../../llm/providers'
 import { LatexCompilerService, type CompiledPdf } from '../../latex/latex-compiler.service'
 import {
   applyResumeEdits,
@@ -50,6 +51,20 @@ export const TAILOR_FILES: readonly TailorFile[] = [
   'cover-letter.tex',
 ]
 
+export interface TailorOptions {
+  /** Providers to use instead of the configured chain (model comparisons) */
+  chain?: ProviderSpec[]
+  /** Store the result as this job's latest tailoring (default true) */
+  persist?: boolean
+}
+
+export interface TailorStats {
+  /** Suggested rewrites refused for honesty */
+  rejectedBullets: number
+  /** Sentences cut from the cover letter */
+  coverCuts: number
+}
+
 export interface TailorResult {
   id: string
   jobId: string
@@ -65,6 +80,7 @@ export interface TailorResult {
   judge: Verdict | null
   attempts: number
   model: string | null
+  stats: TailorStats
   files: { resume: boolean; coverLetter: boolean }
   createdAt: Date
 }
@@ -78,10 +94,12 @@ interface StoredContent {
   judge?: Verdict
   attempts?: number
   model?: string
+  stats?: TailorStats
   fileStem?: string
 }
 
 interface Attempt {
+  model: string
   guarded: GuardResult
   latex: string
   pdf: CompiledPdf
@@ -156,6 +174,7 @@ export class TailorService {
       judge: c.judge ?? null,
       attempts: c.attempts ?? 1,
       model: c.model ?? null,
+      stats: c.stats ?? { rejectedBullets: 0, coverCuts: 0 },
       files: { resume: row.hasResumePdf, coverLetter: row.hasCoverPdf },
       createdAt: row.createdAt,
     }
@@ -182,20 +201,24 @@ export class TailorService {
     }
   }
 
-  async tailor(userId: string, jobId: string): Promise<TailorResult> {
+  async tailor(userId: string, jobId: string, opts: TailorOptions = {}): Promise<TailorResult> {
     const key = `${userId}:${jobId}`
     if (this.inFlight.has(key)) {
       throw new ConflictException('Already tailoring this job. Give it a minute.')
     }
     this.inFlight.add(key)
     try {
-      return await this.generate(userId, jobId)
+      return await this.generate(userId, jobId, opts)
     } finally {
       this.inFlight.delete(key)
     }
   }
 
-  private async generate(userId: string, jobId: string): Promise<TailorResult> {
+  private async generate(
+    userId: string,
+    jobId: string,
+    opts: TailorOptions,
+  ): Promise<TailorResult> {
     const profile = await this.jobRepo.findProfileByUserId(userId)
     if (!profile) throw new NotFoundException(NO_RESUME)
     const baseResumeId = await this.repo.findActiveResumeId(userId)
@@ -210,11 +233,11 @@ export class TailorService {
     const plan = await this.plan(template, coverTemplate, profile, detail)
 
     // Generate, judge, and give the model one targeted retry when it falls short
-    let best = await this.attempt(plan)
+    let best = await this.attempt(plan, undefined, opts.chain)
     let attempts = 1
     while (!best.verdict.ready && attempts < MAX_ATTEMPTS) {
       attempts++
-      const next = await this.attempt(plan, feedbackFrom(best.verdict))
+      const next = await this.attempt(plan, feedbackFrom(best.verdict), opts.chain)
       if (better(next.verdict, best.verdict)) best = next
     }
 
@@ -223,9 +246,11 @@ export class TailorService {
       recipientLines: ['Hiring Team', companyName].filter(Boolean),
       paragraphs: best.guarded.coverParagraphs,
     })
-    const coverPdf = best.guarded.coverParagraphs.length
-      ? (await this.compiler.compile(coverLatex)).pdf
-      : null
+    const persist = opts.persist ?? true
+    const coverPdf =
+      persist && best.guarded.coverParagraphs.length
+        ? (await this.compiler.compile(coverLatex)).pdf
+        : null
 
     const g = best.guarded
     const summary =
@@ -235,7 +260,11 @@ export class TailorService {
     const keptBullets = g.bullets.filter((b) => !best.dropped.includes(b.id))
     const byId = bulletsById(plan.parsed)
     const dropped = best.dropped.map((id) => byId.get(id)!.text)
-    const model = this.llm.model
+    const model = best.model
+    const stats: TailorStats = {
+      rejectedBullets: g.rejectedBullets,
+      coverCuts: g.coverIssues.length,
+    }
     const fileStem = stem(profile.name || 'Resume', companyName)
     const content = {
       summary,
@@ -246,18 +275,21 @@ export class TailorService {
       judge: best.verdict,
       attempts,
       model,
+      stats,
       fileStem,
     }
     const coverText = g.coverParagraphs.join('\n\n')
-    const saved = await this.repo.saveTailoring({
-      userId,
-      jobId,
-      baseResumeId,
-      coverLetter: { text: coverText, latex: coverPdf ? coverLatex : null, pdf: coverPdf },
-      resume: { latex: best.latex, pdf: best.pdf.pdf },
-      content,
-      keywords: g.keywordsUsed,
-    })
+    const saved = persist
+      ? await this.repo.saveTailoring({
+          userId,
+          jobId,
+          baseResumeId,
+          coverLetter: { text: coverText, latex: coverPdf ? coverLatex : null, pdf: coverPdf },
+          resume: { latex: best.latex, pdf: best.pdf.pdf },
+          content,
+          keywords: g.keywordsUsed,
+        })
+      : { id: '', createdAt: new Date() }
 
     return {
       id: saved.id,
@@ -272,7 +304,8 @@ export class TailorService {
       judge: best.verdict,
       attempts,
       model,
-      files: { resume: true, coverLetter: Boolean(coverPdf) },
+      stats,
+      files: { resume: persist, coverLetter: Boolean(coverPdf) },
       createdAt: saved.createdAt,
     }
   }
@@ -367,15 +400,22 @@ export class TailorService {
     }
   }
 
-  private async attempt(plan: Plan, feedback?: RetryFeedback): Promise<Attempt> {
+  private async attempt(
+    plan: Plan,
+    feedback?: RetryFeedback,
+    chain?: ProviderSpec[],
+  ): Promise<Attempt> {
     const { parsed, job } = plan
-    const output = await this.llm.generateJson({
-      task: 'job tailoring',
-      jsonSchema: TAILOR_JSON_SCHEMA,
-      schema: tailorOutputSchema,
-      temperature: feedback ? 0.5 : 0.3,
-      messages: buildTailorMessages({ ...plan.context, feedback }),
-    })
+    const { data: output, model } = await this.llm.generate(
+      {
+        task: 'job tailoring',
+        jsonSchema: TAILOR_JSON_SCHEMA,
+        schema: tailorOutputSchema,
+        temperature: feedback ? 0.5 : 0.3,
+        messages: buildTailorMessages({ ...plan.context, feedback }),
+      },
+      chain ? { chain } : {},
+    )
 
     const sources = parsed.entries.flatMap((e) =>
       e.bullets.map((b) => ({
@@ -439,7 +479,7 @@ export class TailorService {
       mentions: this.mentions,
     })
 
-    return { guarded, latex, pdf, verdict, dropped }
+    return { model, guarded, latex, pdf, verdict, dropped }
   }
 
   /** Tools named in a rewrite that the original neither names nor implies ("caching" moved onto a bullet). */

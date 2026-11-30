@@ -8,10 +8,12 @@ import { TemplatesModule } from '../templates/templates.module'
 import { TailorController } from './tailor.controller'
 import { TailorService } from './services/tailor.service'
 import { TailorRepository } from './repositories/tailor.repository'
+import { BakeoffController } from './bakeoff/bakeoff.controller'
+import { BakeoffService } from './bakeoff/bakeoff.service'
 
 @Module({
   imports: [DatabaseModule, JobModule, LlmModule, LatexModule, SkillsModule, TemplatesModule],
-  controllers: [TailorController],
-  providers: [TailorService, TailorRepository],
+  controllers: [TailorController, BakeoffController],
+  providers: [TailorService, TailorRepository, BakeoffService],
 })
 export class TailorModule {}

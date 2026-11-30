@@ -127,6 +127,7 @@ describe('guardTailorOutput: bullets', () => {
     )
     expect(r.bullets).toEqual([])
     expect(r.warnings[0]).toMatch(/^Kept 3 bullets as you wrote them/)
+    expect(r.rejectedBullets).toBe(3)
   })
 
   it('uses the singular for one dropped bullet', () => {

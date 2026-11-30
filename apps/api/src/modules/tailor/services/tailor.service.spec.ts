@@ -44,7 +44,7 @@ describe('TailorService', () => {
   let jobService: { getJobDetailForUser: jest.Mock }
   let jobRepo: { findProfileByUserId: jest.Mock }
   let repo: Record<string, jest.Mock>
-  let llm: { generateJson: jest.Mock; model: string }
+  let llm: { generateJson: jest.Mock; generate: jest.Mock; model: string }
   let compiler: { compile: jest.Mock }
   let templates: { source: jest.Mock }
   let taxonomy: { entries: jest.Mock; normalizeOne: jest.Mock; withImplied: jest.Mock }
@@ -60,7 +60,15 @@ describe('TailorService', () => {
       findLatest: jest.fn(),
       findFiles: jest.fn(),
     }
-    llm = { generateJson: jest.fn().mockResolvedValue(output), model: 'qwen2.5:7b' }
+    llm = {
+      generateJson: jest.fn().mockResolvedValue(output),
+      // generate() reports which provider answered; the tests drive generateJson
+      generate: jest.fn(async (req: unknown, opts: unknown) => ({
+        data: await llm.generateJson(req, opts),
+        model: 'qwen2.5:7b',
+      })),
+      model: 'qwen2.5:7b',
+    }
     compiler = {
       compile: jest.fn(async (src: string) => ({
         pdf: Buffer.from('pdf'),
@@ -331,6 +339,31 @@ describe('TailorService', () => {
     })
   })
 
+  describe('model comparisons', () => {
+    it('uses the given providers and stores nothing when persist is false', async () => {
+      const chain = [{ kind: 'groq' as const, model: 'openai/gpt-oss-120b' }]
+      const r = await svc.tailor('u1', 'j1', { chain, persist: false })
+      expect(llm.generate.mock.calls[0][1]).toEqual({ chain })
+      expect(repo.saveTailoring).not.toHaveBeenCalled()
+      expect(r).toMatchObject({ id: '', files: { resume: false, coverLetter: false } })
+      // only the base and tailored resumes compile, never the cover letter
+      expect(
+        compiler.compile.mock.calls.every(([src]: [string]) => !src.includes('\\opening')),
+      ).toBe(true)
+    })
+
+    it('reports refused rewrites and cover cuts', async () => {
+      llm.generateJson.mockResolvedValue({
+        ...output,
+        coverLetterParagraphs: ['I run Kubernetes clusters. I want the Backend Engineer role.'],
+      })
+      const r = await svc.tailor('u1', 'j1')
+      expect(llm.generate.mock.calls[0][1]).toEqual({})
+      expect(r.stats).toEqual({ rejectedBullets: 1, coverCuts: 1 })
+      expect(repo.saveTailoring!.mock.calls[0][0].content.stats).toEqual(r.stats)
+    })
+  })
+
   describe('getLatest', () => {
     it('returns null when nothing has been generated', async () => {
       repo.findLatest!.mockResolvedValue(null)
@@ -350,6 +383,7 @@ describe('TailorService', () => {
           judge: verdict,
           attempts: 2,
           model: 'm',
+          stats: { rejectedBullets: 3, coverCuts: 1 },
         },
         addedKeywords: ['React'],
         coverLetterText: 'Dear team',
@@ -370,6 +404,7 @@ describe('TailorService', () => {
         judge: verdict,
         attempts: 2,
         model: 'm',
+        stats: { rejectedBullets: 3, coverCuts: 1 },
         files: { resume: true, coverLetter: false },
         createdAt,
       })
@@ -393,6 +428,7 @@ describe('TailorService', () => {
         judge: null,
         attempts: 1,
         model: null,
+        stats: { rejectedBullets: 0, coverCuts: 0 },
       })
     })
   })

@@ -39,6 +39,8 @@ export interface GuardResult {
   warnings: string[]
   /** What had to be cut from the cover letter (the judge fails the letter if any) */
   coverIssues: string[]
+  /** Suggested bullet rewrites refused for honesty */
+  rejectedBullets: number
 }
 
 /** Lower-case, punctuation-insensitive form used to compare text. Keeps c++, c#, node.js, 40%. */
@@ -213,5 +215,13 @@ export function guardTailorOutput(input: GuardInput): GuardResult {
     return true
   })
 
-  return { summary, bullets, coverParagraphs, keywordsUsed, warnings, coverIssues }
+  return {
+    summary,
+    bullets,
+    coverParagraphs,
+    keywordsUsed,
+    warnings,
+    coverIssues,
+    rejectedBullets: rejected,
+  }
 }
