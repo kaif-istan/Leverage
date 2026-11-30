@@ -4,7 +4,7 @@ import { createDbMock } from '../../test-utils/drizzle-mock'
 describe('CompanyDiscoveryController', () => {
   let m: ReturnType<typeof createDbMock>
   let probe: { probe: jest.Mock }
-  let orchestrator: { runYcDiscovery: jest.Mock; runWellfoundDiscovery: jest.Mock }
+  let orchestrator: { runYcDiscovery: jest.Mock }
   let controller: CompanyDiscoveryController
 
   beforeEach(() => {
@@ -12,7 +12,6 @@ describe('CompanyDiscoveryController', () => {
     probe = { probe: jest.fn() }
     orchestrator = {
       runYcDiscovery: jest.fn().mockResolvedValue(undefined),
-      runWellfoundDiscovery: jest.fn().mockResolvedValue(undefined),
     }
     controller = new CompanyDiscoveryController(m.db, probe as any, orchestrator as any)
   })
@@ -59,14 +58,10 @@ describe('CompanyDiscoveryController', () => {
     })
   })
 
-  it('queues YC and Wellfound discovery in the background', async () => {
+  it('queues YC discovery in the background', async () => {
     await expect(controller.triggerYcDiscovery()).resolves.toMatchObject({
       message: expect.stringContaining('YC'),
     })
-    await expect(controller.triggerWellfoundDiscovery()).resolves.toMatchObject({
-      message: expect.stringContaining('Wellfound'),
-    })
     expect(orchestrator.runYcDiscovery).toHaveBeenCalled()
-    expect(orchestrator.runWellfoundDiscovery).toHaveBeenCalled()
   })
 })

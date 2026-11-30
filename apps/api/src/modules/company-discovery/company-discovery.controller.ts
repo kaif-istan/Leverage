@@ -119,11 +119,4 @@ export class CompanyDiscoveryController {
     this.orchestrator.runYcDiscovery()
     return { message: 'YC discovery scan queued in the background.' }
   }
-
-  @Post('trigger-wellfound')
-  @HttpCode(HttpStatus.ACCEPTED)
-  async triggerWellfoundDiscovery() {
-    this.orchestrator.runWellfoundDiscovery()
-    return { message: 'Wellfound discovery scan queued in the background.' }
-  }
 }

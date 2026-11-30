@@ -160,7 +160,7 @@ export default function Home() {
             <h3 className="text-xl font-bold font-display">Multi-ATS Crawling</h3>
             <p className="text-slate-400 text-sm leading-relaxed">
               Integrations for Lever, Ashby, and Greenhouse APIs. Seamless slug discovery directly
-              from YC, Wellfound, and GitHub trends.
+              from YC and curated seed lists.
             </p>
           </div>
 

@@ -4,7 +4,6 @@ import { CompanyDiscoveryController } from './company-discovery.controller'
 import { PlatformProbeService } from './services/platform-probe.service'
 import { SeedLoaderService } from './services/seed-loader.service'
 import { YcDiscoveryService } from './services/yc-discovery.service'
-import { WellfoundDiscoveryService } from './services/wellfound-discovery.service'
 import { CompanyDiscoveryOrchestrator } from './services/company-discovery.orchestrator'
 import { ProbeWorker } from './workers/probe.worker'
 
@@ -19,7 +18,6 @@ import { ProbeWorker } from './workers/probe.worker'
     PlatformProbeService,
     SeedLoaderService,
     YcDiscoveryService,
-    WellfoundDiscoveryService,
     CompanyDiscoveryOrchestrator,
     ProbeWorker,
   ],

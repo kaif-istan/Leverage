@@ -77,12 +77,12 @@ export default function CompaniesSettingsPage() {
     }
   }
 
-  const triggerDiscovery = async (type: 'yc' | 'wellfound') => {
+  const triggerDiscovery = async (type: 'yc') => {
     try {
       await api.post(`/companies/trigger-${type}`, {})
       setMessage({
         type: 'success',
-        text: `🚀 Background scan started for ${type === 'yc' ? 'YC Startup Index' : 'Wellfound Curated List'}. Check statistics in a minute!`,
+        text: `🚀 Background scan started for YC Startup Index. Check statistics in a minute!`,
       })
       setTimeout(fetchStatsAndCompanies, 3000)
     } catch (err: any) {
@@ -229,18 +229,12 @@ export default function CompaniesSettingsPage() {
               Manually trigger background scrapers to discover startups from public directories and
               enqueue them for slug probing.
             </p>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4">
               <button
                 onClick={() => triggerDiscovery('yc')}
                 className="bg-white/5 hover:bg-white/10 border border-white/10 text-white font-semibold py-3 px-4 rounded-xl text-xs transition-colors flex items-center justify-center gap-1.5"
               >
                 <RefreshCw className="h-3.5 w-3.5 text-primary" /> Sync YC algolia
-              </button>
-              <button
-                onClick={() => triggerDiscovery('wellfound')}
-                className="bg-white/5 hover:bg-white/10 border border-white/10 text-white font-semibold py-3 px-4 rounded-xl text-xs transition-colors flex items-center justify-center gap-1.5"
-              >
-                <RefreshCw className="h-3.5 w-3.5 text-primary" /> Sync Wellfound
               </button>
             </div>
           </div>

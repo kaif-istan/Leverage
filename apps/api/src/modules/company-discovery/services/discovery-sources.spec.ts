@@ -1,6 +1,5 @@
 import axios from 'axios'
 import { YcDiscoveryService } from './yc-discovery.service'
-import { WellfoundDiscoveryService } from './wellfound-discovery.service'
 import { createDbMock } from '../../../test-utils/drizzle-mock'
 
 jest.mock('axios')
@@ -51,21 +50,5 @@ describe('YcDiscoveryService', () => {
   it('returns 0 when the request fails', async () => {
     mockedAxios.post.mockRejectedValueOnce(new Error('403'))
     await expect(svc.scrapeYCDirectory()).resolves.toBe(0)
-  })
-})
-
-describe('WellfoundDiscoveryService', () => {
-  it('enqueues curated companies that are not already queued', async () => {
-    const m = createDbMock()
-    const svc = new WellfoundDiscoveryService(m.db)
-    jest.spyOn((svc as any).logger, 'log').mockImplementation(() => undefined)
-    // first company exists, the rest are new (each new one = select [] then insert [])
-    m.queue([{ id: 'existing' }])
-    await expect(svc.scrapeWellfoundDirectory()).resolves.toBe(12)
-    expect(m.calls('values')[0]![0]).toMatchObject({
-      source: 'wellfound',
-      companyName: 'Linear',
-      status: 'pending',
-    })
   })
 })

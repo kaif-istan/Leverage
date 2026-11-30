@@ -39,8 +39,6 @@ Thumbs.db
 postgres_data/
 redis_data/
 ollama_data/
-grafana_data/
-prometheus_data/
 loki_data/
 
 # Test coverage

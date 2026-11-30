@@ -3,7 +3,6 @@ import { ConfigModule } from '@nestjs/config'
 import * as path from 'path'
 import { ThrottlerModule } from '@nestjs/throttler'
 import { ScheduleModule } from '@nestjs/schedule'
-import { PrometheusModule } from '@willsoto/nestjs-prometheus'
 import { BullModule } from '@nestjs/bullmq'
 import { ConfigService } from '@nestjs/config'
 import { DatabaseModule } from './database/database.module'
@@ -57,14 +56,6 @@ import llmConfig from './config/llm.config'
 
     // Scheduling
     ScheduleModule.forRoot(),
-
-    // Prometheus metrics
-    PrometheusModule.register({
-      path: '/metrics',
-      defaultMetrics: {
-        enabled: true,
-      },
-    }),
 
     // Telemetry & Queues
     BullModule.forRootAsync({

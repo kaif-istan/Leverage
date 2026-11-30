@@ -5,7 +5,6 @@ import { Queue } from 'bullmq'
 import { DRIZZLE_TOKEN, type DrizzleDB } from '../../../database/database.module'
 import { discoveredCompaniesQueue } from '../../../database/schema'
 import { YcDiscoveryService } from './yc-discovery.service'
-import { WellfoundDiscoveryService } from './wellfound-discovery.service'
 import { eq, and, lte, or, isNull } from 'drizzle-orm'
 
 @Injectable()
@@ -15,7 +14,6 @@ export class CompanyDiscoveryOrchestrator {
   constructor(
     @Inject(DRIZZLE_TOKEN) private readonly db: DrizzleDB,
     private readonly ycService: YcDiscoveryService,
-    private readonly wellfoundService: WellfoundDiscoveryService,
     @InjectQueue('probe-queue') private readonly probeQueue: Queue,
   ) {}
 
@@ -35,17 +33,6 @@ export class CompanyDiscoveryOrchestrator {
     this.logger.log('Starting scheduled monthly YC discovery run...')
     const added = await this.ycService.scrapeYCDirectory(200)
     this.logger.log(`YC Discovery finished. Added ${added} new startups to queue.`)
-    await this.dispatchPendingProbes()
-  }
-
-  /**
-   * Scrapes Wellfound curated startups weekly.
-   */
-  @Cron(CronExpression.EVERY_WEEKEND)
-  async runWellfoundDiscovery() {
-    this.logger.log('Starting scheduled weekly Wellfound discovery run...')
-    const added = await this.wellfoundService.scrapeWellfoundDirectory()
-    this.logger.log(`Wellfound Discovery finished. Added ${added} new startups to queue.`)
     await this.dispatchPendingProbes()
   }
 
